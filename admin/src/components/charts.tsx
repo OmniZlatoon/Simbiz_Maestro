@@ -40,14 +40,14 @@ export interface SeriesSpec {
 
 type Granularity = 'day' | 'week' | 'month'
 
-function Legend({ series, colors, totals }: { series: SeriesSpec[]; colors: readonly string[]; totals: boolean }) {
+function Legend({ series, colors, totals, format }: { series: SeriesSpec[]; colors: readonly string[]; totals: boolean; format: (value: number) => string }) {
   return (
     <ul className="legend" aria-label="Legend">
       {series.map((item) => (
         <li key={item.key}>
           <span className="legend__swatch" style={{ background: item.color ?? colors[item.slot % 8] }} aria-hidden="true" />
           <span className="legend__label">{item.label}</span>
-          {totals && <span className="legend__value">{formatNumber(item.values.reduce((sum, value) => sum + value, 0))}</span>}
+          {totals && <span className="legend__value">{format(item.values.reduce((sum, value) => sum + value, 0))}</span>}
         </li>
       ))}
     </ul>
@@ -60,12 +60,13 @@ interface TooltipRow {
   color?: string
 }
 
-function ChartTooltip({ active, payload, label, granularity, labels }: {
+function ChartTooltip({ active, payload, label, granularity, labels, format = formatNumber }: {
   active?: boolean
   payload?: TooltipRow[]
   label?: string
   granularity: Granularity
   labels: Record<string, string>
+  format?: (value: number) => string
 }) {
   if (active !== true || payload === undefined || payload.length === 0 || label === undefined) return null
   return (
@@ -76,7 +77,7 @@ function ChartTooltip({ active, payload, label, granularity, labels }: {
           <li key={String(row.dataKey)}>
             <span className="legend__swatch" style={{ background: row.color }} aria-hidden="true" />
             <span>{labels[String(row.dataKey)] ?? String(row.dataKey)}</span>
-            <strong>{formatNumber(Number(row.value ?? 0))}</strong>
+            <strong>{format(Number(row.value ?? 0))}</strong>
           </li>
         ))}
       </ul>
@@ -84,7 +85,7 @@ function ChartTooltip({ active, payload, label, granularity, labels }: {
   )
 }
 
-function DataTable({ buckets, series, granularity, caption }: { buckets: string[]; series: SeriesSpec[]; granularity: Granularity; caption: string }) {
+function DataTable({ buckets, series, granularity, caption, format }: { buckets: string[]; series: SeriesSpec[]; granularity: Granularity; caption: string; format: (value: number) => string }) {
   return (
     <div className="table-wrap table-wrap--chart">
       <table className="table">
@@ -99,14 +100,14 @@ function DataTable({ buckets, series, granularity, caption }: { buckets: string[
           {buckets.map((bucket, index) => (
             <tr key={bucket}>
               <th scope="row">{formatBucket(bucket, granularity)}</th>
-              {series.map((item) => <td key={item.key} className="num">{formatNumber(item.values[index] ?? 0)}</td>)}
+              {series.map((item) => <td key={item.key} className="num">{format(item.values[index] ?? 0)}</td>)}
             </tr>
           ))}
         </tbody>
         <tfoot>
           <tr>
             <th scope="row">Total</th>
-            {series.map((item) => <td key={item.key} className="num">{formatNumber(item.values.reduce((sum, value) => sum + value, 0))}</td>)}
+            {series.map((item) => <td key={item.key} className="num">{format(item.values.reduce((sum, value) => sum + value, 0))}</td>)}
           </tr>
         </tfoot>
       </table>
@@ -126,10 +127,12 @@ export interface TrendChartProps {
   legendTotals?: boolean
   footnote?: ReactNode
   className?: string
+  /** Value format for the legend, tooltip and table (default: a plain number). */
+  format?: (value: number) => string
 }
 
 /** Time series card with chart/table toggle, legend and hover tooltip. */
-export function TrendChart({ title, subtitle, buckets, granularity, series, kind = 'line', height = 280, legendTotals = true, footnote, className }: TrendChartProps) {
+export function TrendChart({ title, subtitle, buckets, granularity, series, kind = 'line', height = 280, legendTotals = true, footnote, className, format = formatNumber }: TrendChartProps) {
   const colors = useSeriesColors()
   const [view, setView] = useState<'chart' | 'table'>('chart')
   const gradientId = useId().replace(/:/g, '')
@@ -155,7 +158,7 @@ export function TrendChart({ title, subtitle, buckets, granularity, series, kind
       />
       <YAxis tickFormatter={(value: number) => formatCompact(value)} tickLine={false} axisLine={false} width={44} allowDecimals={false} />
       <Tooltip
-        content={<ChartTooltip granularity={granularity} labels={labels} />}
+        content={<ChartTooltip granularity={granularity} labels={labels} format={format} />}
         cursor={kind === 'bars' || kind === 'stacked' ? { className: 'chart-cursor-band' } : { className: 'chart-cursor-line' }}
         isAnimationActive={false}
       />
@@ -246,9 +249,9 @@ export function TrendChart({ title, subtitle, buckets, granularity, series, kind
         />
       }
     >
-      {series.length > 1 && <Legend series={series} colors={colors} totals={legendTotals} />}
+      {series.length > 1 && <Legend series={series} colors={colors} totals={legendTotals} format={format} />}
       {view === 'table' ? (
-        <DataTable buckets={buckets} series={series} granularity={granularity} caption={caption} />
+        <DataTable buckets={buckets} series={series} granularity={granularity} caption={caption} format={format} />
       ) : (
         <div className="chart" style={{ height }} role="img" aria-label={`${caption}. Switch to Table for the values.`}>
           {empty && <p className="chart__empty">No activity in this period.</p>}

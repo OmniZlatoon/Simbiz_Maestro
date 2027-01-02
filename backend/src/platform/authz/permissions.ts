@@ -29,6 +29,10 @@ export const PERMISSIONS = {
   staffManage: 'staff.manage',
   usersView: 'users.view',
   securityMonitor: 'security.monitor',
+  boostsManage: 'boosts.manage',
+  billingView: 'billing.view',
+  billingManage: 'billing.manage',
+  legalManage: 'legal.manage',
 } as const
 
 export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]

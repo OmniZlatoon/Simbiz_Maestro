@@ -12,7 +12,6 @@ import { describeAudit } from './audit-text.ts'
 const QUEUES: { key: string; label: string; icon: IconName; to: string; permission: string }[] = [
   { key: 'pending_stores', label: 'Stores waiting for approval', icon: 'store', to: '/stores?status=pending', permission: PERMISSIONS.stores },
   { key: 'open_reports', label: 'Open reports', icon: 'alert', to: '/reports', permission: PERMISSIONS.moderation },
-  { key: 'pending_media', label: 'Media to review', icon: 'image', to: '/media', permission: PERMISSIONS.media },
   { key: 'locked_accounts', label: 'Locked accounts', icon: 'lock', to: '/security', permission: PERMISSIONS.security },
   { key: 'failed_sign_ins_24h', label: 'Failed sign-ins (24\u00a0h)', icon: 'shield', to: '/security', permission: PERMISSIONS.security },
   { key: 'pending_activations', label: 'Staff not yet activated', icon: 'shield-check', to: '/staff', permission: PERMISSIONS.staff },

@@ -526,13 +526,14 @@ dbTest('product create/list/get/patch with validation and ownership', async () =
   assert.equal(patched.body.price_minor_units, 9999)
 })
 
-dbTest('listing limit enforced from platform_config', async () => {
+dbTest('product spaces enforced from the store plan (DEC-0067)', async () => {
   const { tokens } = await registerAndLogin()
   const vendor = await onboardVendor(tokens.access_token)
   const storeId = vendor.main_store.id
 
+  // The new vendor is on its free trial; give the trial one space for the test.
   await pool.query(
-    `UPDATE platform_config SET value = '1'::jsonb WHERE key = 'catalogue.free_listing_limit'`,
+    `UPDATE plans SET config = jsonb_set(config, '{product_spaces}', '1'::jsonb) WHERE code = 'trial'`,
   )
   try {
     const first = await createProduct(tokens.access_token, storeId, { name: `T6 Limit A ${seq}` })
@@ -542,7 +543,7 @@ dbTest('listing limit enforced from platform_config', async () => {
     assert.equal(second.body.error.code, 'LISTING_LIMIT_REACHED')
   } finally {
     await pool.query(
-      `UPDATE platform_config SET value = '25'::jsonb WHERE key = 'catalogue.free_listing_limit'`,
+      `UPDATE plans SET config = jsonb_set(config, '{product_spaces}', '10'::jsonb) WHERE code = 'trial'`,
     )
   }
 })

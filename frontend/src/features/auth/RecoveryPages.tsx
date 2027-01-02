@@ -8,8 +8,9 @@
  */
 
 import { useEffect, useId, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '../../components/Button.tsx'
+import { clearPendingReset, looksLikeEmail, readPendingReset, savePendingReset } from './reset-pending.ts'
 import { FormField, Input, PhoneInput, type PhoneValue } from '../../components/FormControls.tsx'
 import { Icon } from '../../components/icons.tsx'
 import { WhatsAppLogo } from '@simbiz/ui-theme/brand-icons'
@@ -123,11 +124,16 @@ function ChannelMark({ channel, size = 18 }: { channel: Channel; size?: number }
  */
 export function ForgotPasswordPage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  // Back from the email (its "Enter the code" button), a reload, or another
+  // tab: resume at the code step while the emailed code can still work.
+  const [pending] = useState(() => readPendingReset())
+  const fromEmail = searchParams.get('step') === 'code'
   const [options, setOptions] = useState<RecoveryOptions | null>(null)
-  const [step, setStep] = useState<ForgotStep>('method')
+  const [step, setStep] = useState<ForgotStep>(pending !== null ? 'code' : fromEmail ? 'email' : 'method')
   const [channel, setChannel] = useState<Channel>('email')
   const [direction, setDirection] = useState<'forward' | 'back'>('forward')
-  const [emailAddress, setEmailAddress] = useState('')
+  const [emailAddress, setEmailAddress] = useState(pending?.email ?? '')
   const [entry, setEntry] = useState<PhoneValue>({ country: DEFAULT_PHONE_COUNTRY, number: '' })
   /** The number as the API takes it (+237671234567) and as we show it back (+237 6 71 23 45 67). */
   const phone = toInternational(entry.country, entry.number)
@@ -239,6 +245,7 @@ export function ForgotPasswordPage() {
       }
       setMessage(result.message)
       setCooldown(RESEND_SECONDS)
+      if (channel === 'email') savePendingReset(identifier)
       if (step !== 'code') go('code')
     } catch (caught) {
       setError(errorText(caught))
@@ -249,7 +256,21 @@ export function ForgotPasswordPage() {
 
   const submitEmail = (event: FormEvent) => {
     event.preventDefault()
+    if (!looksLikeEmail(emailAddress)) {
+      setError('Enter a full email address, like name@example.com.')
+      return
+    }
     void sendCode()
+  }
+
+  /** The code is already in the inbox: go straight to typing it, without sending another. */
+  const haveCode = () => {
+    if (!looksLikeEmail(emailAddress)) {
+      setError('Enter the email address the code was sent to.')
+      return
+    }
+    setMessage(null)
+    go('code')
   }
 
   const submitCode = async (event: FormEvent) => {
@@ -279,10 +300,22 @@ export function ForgotPasswordPage() {
     setError(null)
     try {
       await apiPost('/auth/reset-password', { token, password }, { auth: false })
+      clearPendingReset()
       navigate('/auth/sign-in', { replace: true, state: { notice: 'Password changed. Sign in with your new password.' } })
     } catch (caught) {
-      setError(errorText(caught))
       setBusy(false)
+      if (caught instanceof ApiError && caught.code === 'INVALID_RESET_TOKEN') {
+        // The 10 minutes to choose a password ran out, or another tab used it.
+        clearPendingReset()
+        setToken(null)
+        setPassword('')
+        setConfirm('')
+        setCooldown(0)
+        go('code', 'back')
+        setError('Your time to choose a password ran out. Get a new code to try again.')
+        return
+      }
+      setError(errorText(caught))
     }
   }
 
@@ -321,7 +354,7 @@ export function ForgotPasswordPage() {
           <Button variant="ghost" block disabled={cooldown > 0 || busy} onClick={() => void sendCode()}>
             {cooldown > 0 ? `Get a new code in ${cooldown}s` : 'Get a new code'}
           </Button>
-          <Button variant="ghost" block disabled={busy} onClick={() => { setCode(''); go(channel === 'email' ? 'email' : 'phone', 'back') }}>
+          <Button variant="ghost" block disabled={busy} onClick={() => { setCode(''); clearPendingReset(); go(channel === 'email' ? 'email' : 'phone', 'back') }}>
             {channel === 'email' ? 'Use a different email' : 'Use a different number'}
           </Button>
         </form>
@@ -414,11 +447,12 @@ export function ForgotPasswordPage() {
   if (step === 'email') {
     return (
       <AuthScreen title="Your email address" subtitle={`Type the email on your SiMBBiZ account. We’ll send an ${CODE_DIGITS}-digit code there.`}>
-        <form key={step} className={`stack ${slide}`} style={{ gap: '1rem' }} onSubmit={submitEmail}>
+        <form key={step} className={`stack ${slide}`} style={{ gap: '1rem' }} onSubmit={submitEmail} noValidate>
           <Input label="Email" type="email" autoComplete="username" required value={emailAddress} onChange={(event) => { setEmailAddress(event.target.value); setError(null) }} autoFocus />
           <p className="small muted">For your privacy we never say whether an account uses this address.</p>
           {errorLine}
           <Button type="submit" size="lg" block loading={busy} disabled={emailAddress.trim() === ''}>Send the code</Button>
+          <Button variant={fromEmail ? 'secondary' : 'ghost'} block disabled={busy || emailAddress.trim() === ''} onClick={haveCode}>I already have a code</Button>
           <Button variant="ghost" block onClick={() => go('method', 'back')}>Choose another way</Button>
         </form>
         {back}

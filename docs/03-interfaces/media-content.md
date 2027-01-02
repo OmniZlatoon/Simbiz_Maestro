@@ -772,15 +772,16 @@ WHERE r.media_id IS NULL
    Cloudinary and refused with `400 VIDEO_TOO_LONG`; a Cloudinary video with
    no readable length is refused with `400 VIDEO_DURATION_UNKNOWN`. The
    server then inserts `media_assets` with
-   `status='pending'` (or `'approved'` when `MEDIA_AUTO_APPROVE=true`, a
-   dev/test flag — production default is moderation-gated),
+   `status='approved'` (public at once, DEC-0072; `MEDIA_AUTO_APPROVE` was
+   removed and pre-moderation ended),
    `rights_attested=true`, and provider `secure_url`/dimensions/size/duration
    (`duration_sec numeric(8,3)`, migration `0021`).
    Duplicate `public_id` → `409 MEDIA_ALREADY_REGISTERED`.
-4. Moderation: `GET /api/v1/admin/media?status=pending` and
+4. Moderation after publication (DEC-0072): `GET /api/v1/admin/media?status=approved|rejected` and
    `PATCH /api/v1/admin/media/:id` `{action:'approve'|'reject', reason?}`
-   guarded by the new **`media.moderate`** permission (migration `0015`,
-   granted to `moderator`/`admin`/`super_admin`). Rejections require `reason`.
+   guarded by the **`media.moderate`** permission (migration `0015`,
+   granted to `moderator`/`admin`/`super_admin`). `reject` takes a file down and requires `reason`;
+   `approve` shows it again. Files of a store on a paid plan cannot be taken down (`403 PAID_STORE_CONTENT`).
 5. Owner management: `GET /api/v1/media/mine` (any status incl. `removed`),
    `DELETE /api/v1/media/:id` (owner soft-delete → `status='removed'` +
    `deleted_at`, best-effort provider `destroy`; `media.moderate` may delete

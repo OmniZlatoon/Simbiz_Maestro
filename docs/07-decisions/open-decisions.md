@@ -47,7 +47,7 @@ This document tracks decisions that have been identified but not yet approved. E
 ### ODP-0003: Payment Gateway for Vendor-to-Platform Billing
 - **Date Identified**: 2026-12-12
 - **Title**: Select payment provider for subscriptions, AI credits, listing capacity
-- **Status**: Open
+- **Status**: Approved — resolved by DEC-0067 (2027-01-02): the product owner chose Fapshi (Mobile Money), tested against the live service. Cash payments recorded by staff remain open (SRS OD-027, FR-BILL-014).
 - **Context**: SRS §6.4 lists "Supported payment gateway" as not yet fixed. Monetization (DEC-0006) requires payment processing for vendor-to-platform transactions.
 - **Options**:
   1. **Stripe** — Global, good API, supports FCFA via local entity
@@ -193,7 +193,7 @@ This document tracks decisions that have been identified but not yet approved. E
 ### ODP-0012: Media Moderation Operating Mode for the Pilot
 - **Date Identified**: 2026-12-26
 - **Title**: How uploaded media gets approved before it appears publicly
-- **Status**: Open
+- **Status**: Superseded by DEC-0072 (2027-01-02): the product owner chose publish-first (post-moderation); uploads are public at once and staff review stores in their trial afterwards. The text below is kept for history.
 - **Context**: Uploads (product photos, logos, avatars, post media) are stored `pending`. Only `approved` media can be linked publicly. The moderation API exists (`GET /admin/media`, `PATCH /admin/media/:id`, permission `media.moderate`), but there is **no admin screen** for it yet. `MEDIA_AUTO_APPROVE=true` bypasses the gate and is documented as dev/test only. As things stand, vendors see "awaiting review" on every new upload until a moderator acts through the API.
 - **Options**:
   1. **Build a moderation queue screen** (pre-moderation, current rule).
@@ -207,6 +207,62 @@ This document tracks decisions that have been identified but not yet approved. E
 
 ---
 
+### ODP-0013: Where the "Sponsored" Label Shows
+- **Date Identified**: 2027-01-02
+- **Title**: Label boosted items in the pipeline feeds only, or everywhere they appear
+- **Status**: Approved — resolved by DEC-0068 (2027-01-02): the product owner chose the SRS wording (option 2, everywhere during the boost)
+- **Context**: Boosted products, stores and reels carry a "Sponsored" label in the pipeline feeds (Reels, Home "Picked for you" and "Stores to discover", Explore "For you"), where they fill the Sponsored slots (DEC-0066). SRS FR-BILL-011 (Proposed) says boosted items are labelled "everywhere they appear". Vendors can now pay for boosts (DEC-0067).
+- **Options**:
+  1. **Pipeline feeds only** (current): the label marks the slot the boost paid for; the same item elsewhere (search, the store page, Trending) shows no label.
+  2. **Everywhere during the boost**: every card of the boosted item shows the label; simpler to explain, but marks items in places the boost did not change.
+- **Recommendation**: None recorded; both are consistent with the approved scope.
+- **Authority Required**: Product Owner
+- **Impact**: discovery and posts card views; `frontend` product, store and reel cards
+- **Deadline**: Before vendor-bought boosts are promoted to vendors
+- **Traceability**: DEC-0066; DEC-0067; SRS FR-BILL-011; TODO-0148
+
+---
+
+### ODP-0014: Proposed Discovery Pipeline Values
+- **Date Identified**: 2027-01-02
+- **Title**: Approve or change the pipeline values chosen while building
+- **Status**: Open
+- **Context**: DEC-0065 and DEC-0066 left these values Proposed: signal weights (follow 5; like, save, comment, review 2; WhatsApp click 3; page view 1, at most 5 per store; watched reel 0.5, at most 6; viewed status 0.5, at most 6); signals count for 180 days except follows; a watched reel counts as unseen after 30 days; watch history kept 90 days; stores lifted by category interest only; Sponsored slots every 6th place; staff boosts at most 90 days.
+- **Options**: Approve as built, or give new values (most are settings or constants, not schema).
+- **Recommendation**: Approve as built for the pilot and review with real engagement data.
+- **Authority Required**: Product Owner
+- **Impact**: `backend/src/platform/ranking/`, discovery and posts modules, admin settings
+- **Deadline**: Before production deployment of the pipeline
+- **Traceability**: DEC-0065; DEC-0066; FR-0231–FR-0235; TODO-0145, TODO-0147
+
+---
+
+### ODP-0015: Proposed Store Plan Values and Terms
+- **Date Identified**: 2027-01-02
+- **Title**: Approve or change the plan values and the draft store-plan terms
+- **Status**: Open
+- **Context**: DEC-0067 (Confirmed) built the 30-day trial, Growth and Business plans and the add-ons. The values are Proposed: product spaces (Growth 40, Business 150; the trial's 10 is Confirmed by DEC-0068), reel limits, weekly prices (799, 1,799), extra spaces (200 for 30 days), boosts (500 and 1,000), the upgrade credit rule, the 25-hour payment expiry, reminders 7, 3 and 1 days before the end, which products stay live over the allowance, and the draft terms at `/terms/store-plans` (no refunds once a period starts, except where the law requires or SiMBBiZ charged in error).
+- **Options**: Approve as built; change values in the admin portal (no code change); change the rules (code change).
+- **Recommendation**: Have the terms reviewed legally before real vendors pay.
+- **Authority Required**: Product Owner; Legal for the terms
+- **Impact**: admin Plans & payments, `frontend/src/features/billing/`, billing module
+- **Deadline**: Before vendors are asked to pay
+- **Traceability**: DEC-0067; SRS §7.10, OD-021; FR-0236–FR-0249; TODO-0157
+
+### ODP-0016: Home Store Tiles in the Google-Product Look
+- **Date Identified**: 2027-01-02
+- **Title**: Should the Home store tiles follow the Google-product look too?
+- **Status**: Open
+- **Context**: DEC-0069 (Confirmed) makes the Google-product (Material 3) look the default for the main content. FR-0202 (Implemented, from the product owner's reference image of 2026-12-29) says the Home "Stores to discover" tile shows "store icon on the primary colour when there is none" and a "bold name". Both are kept as they are. FR-0202 does not set the Follow button's colour; it was purple on every tile, so under DEC-0026 (purple only for the one main action of a view) it is now a neutral solid pill (black on light themes, white on dark), with "Following" and "Your store" unchanged.
+- **Options**: (a) keep the tile as built (purple logo placeholder, bold name, neutral Follow); (b) move the tile fully to the Google look (neutral tonal logo placeholder, medium-weight name); (c) bring back the purple Follow.
+- **Recommendation**: (b), so the rail matches the rest of Home; (a) until decided.
+- **Authority Required**: Product Owner
+- **Impact**: `frontend/src/styles/material.css`, `frontend/src/styles/app.css` (`.stile*`)
+- **Deadline**: None; visual only
+- **Traceability**: FR-0202; DEC-0026; DEC-0050; DEC-0069
+
+---
+
 ## Decision Status Summary
 
 This table lists unresolved decisions only. Approved decisions have been moved to the [decision log](../00-governance/decision-log.md) as DEC-0017 (currency), DEC-0018 (retention), and DEC-0019 (capacity/SLA).
@@ -214,14 +270,20 @@ This table lists unresolved decisions only. Approved decisions have been moved t
 | Decision ID | Title | Status | Deadline |
 |-------------|-------|--------|----------|
 | ODP-0001 | Launch Languages and Remaining Language Operations | Under Review | Before pilot onboarding |
-| ODP-0003 | Payment Gateway for Vendor Billing | Open | Before monetization (post-pilot) |
+| ODP-0003 | Payment Gateway for Vendor Billing | Approved (DEC-0067) | Before monetization (post-pilot) |
 | ODP-0004 | Hosting Provider & Deployment | Open | Before staging setup |
 | ODP-0005 | Verification Evidence Requirements | Open | Before verification feature |
 | ODP-0006 | Maps/Geolocation Service | Open | Before location-based discovery |
 | ODP-0009 | AI Provider Selection | Open | Before AI studio development |
 | ODP-0010 | Search Service Implementation | Open | Before discovery feed |
 | ODP-0011 | Social Sign-In (Google) | Approved (DEC-0043) | Before public launch |
-| ODP-0012 | Media Moderation Operating Mode | Open | Before pilot onboarding |
+| ODP-0012 | Media Moderation Operating Mode | Superseded (DEC-0072) | — |
+| ODP-0013 | Where the "Sponsored" Label Shows | Approved (DEC-0068) | Before promoting vendor boosts |
+| ODP-0014 | Proposed Discovery Pipeline Values | Open | Before pipeline production deploy |
+| ODP-0015 | Proposed Store Plan Values and Terms | Open | Before vendors are asked to pay |
+| ODP-0016 | Home Store Tiles in the Google-Product Look | Open | None; visual only |
+
+The SRS v0.2 keeps its own list of open items (§20, OD-021–OD-030); OD-026, OD-027 (provider) and OD-030 are resolved by DEC-0067.
 
 ---
 

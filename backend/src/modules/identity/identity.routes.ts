@@ -3,12 +3,12 @@ import { requireAdminAuth, requireAuth, requirePermission, type AuthzService } f
 import { PERMISSIONS } from '../../platform/authz/permissions.ts'
 import { createRateLimiter } from '../../platform/http/rate-limit.ts'
 import type { AdminAuthController } from './admin-auth.controller.ts'
-import type { createGoogleAuthController } from './google-auth.controller.ts'
 import type { IdentityController } from './identity.controller.ts'
 import type { createRecoveryController } from './recovery.controller.ts'
 import type { WhatsAppRequestsController } from './whatsapp-requests.controller.ts'
 import type { createStaffController } from './staff.controller.ts'
 import type { EmailVerificationController } from './email-verification.controller.ts'
+import type { GoogleAuthController } from './google-auth.controller.ts'
 
 export interface IdentityRouterDeps {
   controller: IdentityController
@@ -16,8 +16,8 @@ export interface IdentityRouterDeps {
   recovery: ReturnType<typeof createRecoveryController>
   whatsappRequests: WhatsAppRequestsController
   staff: ReturnType<typeof createStaffController>
-  google: ReturnType<typeof createGoogleAuthController>
   verification: EmailVerificationController
+  google: GoogleAuthController
   authz: AuthzService
 }
 
@@ -27,7 +27,7 @@ export interface IdentityRouterDeps {
  * limiter (per IP, per bucket); one-time codes add per-account limits.
  */
 export function createIdentityRouter(deps: IdentityRouterDeps) {
-  const { controller, adminAuth, recovery, whatsappRequests, staff, google, verification, authz } = deps
+  const { controller, adminAuth, recovery, whatsappRequests, staff, verification, google, authz } = deps
   const router = Router()
   const authGuard = requireAuth(authz)
   const adminGuard = requireAdminAuth(authz)
@@ -50,16 +50,12 @@ export function createIdentityRouter(deps: IdentityRouterDeps) {
   router.post('/auth/reset-password', credentialLimiter('reset-password'), controller.resetPassword)
   router.post('/auth/activate', codeLimiter('activate'), recovery.activate)
 
-  // Google sign-in / sign-up (DEC-0043). The status poll is looser because the
-  // waiting device checks every couple of seconds for up to five minutes.
-  const pollLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 60 })
+  // Google sign-in and sign-up through Firebase, rebuilt (DEC-0078).
   router.post('/auth/google', credentialLimiter('google'), google.authenticate)
-  router.get('/auth/google/challenges/:id', pollLimiter('google-challenge'), google.challengeStatus)
-  router.post('/auth/google/challenges/:id/complete', credentialLimiter('google-complete'), google.complete)
-  router.post('/auth/google/challenges/:id/choices', codeLimiter('google-choices'), google.choices)
-  router.post('/auth/google/challenges/:id/confirm', codeLimiter('google-confirm'), google.confirm)
 
-  // Email verification by link + number match (DEC-0057).
+  // Email verification by link + number match (DEC-0057). The status poll is
+  // looser because the waiting device checks every couple of seconds.
+  const pollLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 60 })
   router.get('/auth/email-verifications/:id', pollLimiter('email-verification'), verification.status)
   router.post('/auth/email-verifications/:id/complete', credentialLimiter('email-verification-complete'), verification.complete)
   router.post('/auth/email-verifications/:id/resend', codeLimiter('email-verification-resend'), verification.resend)

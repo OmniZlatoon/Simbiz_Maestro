@@ -4,7 +4,9 @@ import '@fontsource-variable/google-sans'
 import './index.css'
 import './components/components.css'
 import './styles/app.css'
+import './styles/plans.css'
 import './styles/glass.css'
+import './styles/material.css'
 import App from './app/App.tsx'
 
 const rootElement = document.getElementById('root')

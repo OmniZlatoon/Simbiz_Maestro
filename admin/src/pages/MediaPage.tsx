@@ -19,7 +19,8 @@ function sizeLabel(bytes: number | null): string {
 export default function MediaPage() {
   const toast = useToast()
   const client = useQueryClient()
-  const [status, setStatus] = useState<'pending' | 'approved' | 'rejected'>('pending')
+  // Uploads are public at once (DEC-0072): this page reviews them afterwards.
+  const [status, setStatus] = useState<'approved' | 'rejected'>('approved')
   const [rejecting, setRejecting] = useState<MediaAsset | null>(null)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = usePageSize()
@@ -38,21 +39,20 @@ export default function MediaPage() {
   const selection = useRowSelection(items.map((asset) => asset.id), undefined, undefined, { total, scope: status })
   const [deleting, setDeleting] = useState<BulkItem[] | null>(null)
 
-  const approve = useMutation({
+  const restore = useMutation({
     mutationFn: (id: string) => moderateMedia(id, 'approve'),
     onSuccess: () => {
-      toast.show('Approved.')
+      toast.show('Shown again.')
       void client.invalidateQueries({ queryKey: ['media'] })
-      void client.invalidateQueries({ queryKey: ['overview'] })
     },
     onError: (error) => toast.show(errorMessage(error), 'error'),
   })
 
   return (
     <div className="page">
-      <PageHeader title="Media review" description="Images and videos that need a decision before they show publicly. Press and hold a file to select several and delete them." />
+      <PageHeader title="Media" description="Photos and videos go public as soon as they are uploaded. Take one down if it breaks the rules. Files of stores on a paid plan belong to their owners; suspend the store instead. Press and hold a file to select several and delete them." />
       <Toolbar>
-        <Segmented label="Status" value={status} onChange={(value) => { setStatus(value); setPage(1) }} options={[{ value: 'pending', label: 'Waiting' }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }]} />
+        <Segmented label="Status" value={status} onChange={(value) => { setStatus(value); setPage(1) }} options={[{ value: 'approved', label: 'Public' }, { value: 'rejected', label: 'Taken down' }]} />
         {!selection.active && items.length > 0 && (
           <Button size="sm" variant="ghost" icon="check" className="toolbar__end" onClick={() => selection.start()} title="Or press and hold a file">Select</Button>
         )}
@@ -67,7 +67,7 @@ export default function MediaPage() {
       ) : query.data === undefined ? (
         <Loading rows={6} />
       ) : items.length === 0 ? (
-        <Card><Empty icon="image" title={status === 'pending' ? 'Nothing waiting for review' : 'Nothing here'} /></Card>
+        <Card><Empty icon="image" title={status === 'approved' ? 'No uploads yet' : 'Nothing taken down'} /></Card>
       ) : (
         <>
           <div className="media-grid">
@@ -85,8 +85,9 @@ export default function MediaPage() {
                   </div>
                   <div className="media-card__body">
                     <span className="badges">
-                      <StatusBadge status={asset.status} />
+                      {asset.status === 'rejected' ? <StatusBadge status={asset.status} /> : null}
                       <Badge>{asset.kind === 'video' ? 'Video' : 'Image'}</Badge>
+                      {asset.owner_paid_plan === true && <Badge tone="primary" icon="shield-check">Paid plan</Badge>}
                       {!asset.rights_attested && <Badge tone="warning">Rights not confirmed</Badge>}
                     </span>
                     <p className="muted small">
@@ -95,10 +96,14 @@ export default function MediaPage() {
                       {asset.file_size_bytes !== null && ` · ${sizeLabel(asset.file_size_bytes)}`}
                     </p>
                     {asset.moderation_reason !== null && <p className="small">Reason: {asset.moderation_reason}</p>}
-                    {asset.status === 'pending' && !selection.active && (
+                    {!selection.active && asset.status === 'approved' && asset.owner_paid_plan !== true && (
                       <div className="row">
-                        <Button size="sm" variant="primary" icon="check" busy={approve.isPending && approve.variables === asset.id} onClick={() => approve.mutate(asset.id)}>Approve</Button>
-                        <Button size="sm" variant="danger" onClick={() => setRejecting(asset)}>Reject</Button>
+                        <Button size="sm" variant="danger" onClick={() => setRejecting(asset)}>Take down</Button>
+                      </div>
+                    )}
+                    {!selection.active && asset.status === 'rejected' && (
+                      <div className="row">
+                        <Button size="sm" busy={restore.isPending && restore.variables === asset.id} onClick={() => restore.mutate(asset.id)}>Show again</Button>
                       </div>
                     )}
                   </div>
@@ -135,7 +140,7 @@ function MediaPreview({ asset, src }: { asset: MediaAsset; src: string | null })
   const [failed, setFailed] = useState(false)
   if (src === null || failed) return <span className="muted small">Preview unavailable</span>
   if (asset.kind === 'video') return <video src={src} controls muted preload="metadata" playsInline onError={() => setFailed(true)} />
-  return <img src={src} alt="Uploaded media waiting for review" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+  return <img src={src} alt="Uploaded media" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
 }
 
 function RejectDialog({ asset, onClose }: { asset: MediaAsset | null; onClose: () => void }) {
@@ -145,7 +150,7 @@ function RejectDialog({ asset, onClose }: { asset: MediaAsset | null; onClose: (
   const mutation = useMutation({
     mutationFn: (id: string) => moderateMedia(id, 'reject', reason.trim()),
     onSuccess: () => {
-      toast.show('Rejected. The uploader sees the reason.')
+      toast.show('Taken down. The uploader sees the reason.')
       void client.invalidateQueries({ queryKey: ['media'] })
       void client.invalidateQueries({ queryKey: ['overview'] })
       setReason('')
@@ -157,13 +162,13 @@ function RejectDialog({ asset, onClose }: { asset: MediaAsset | null; onClose: (
     if (asset !== null) mutation.mutate(asset.id)
   }
   return (
-    <Dialog open={asset !== null} title="Reject media" size="sm" onClose={() => { mutation.reset(); onClose() }}>
+    <Dialog open={asset !== null} title="Take down this file" size="sm" onClose={() => { mutation.reset(); onClose() }}>
       <form className="stack" onSubmit={submit}>
         <TextArea label="Reason" hint="Shown to the uploader. Up to 500 characters." value={reason} maxLength={500} rows={3} onChange={(event) => setReason(event.target.value)} required />
         {mutation.isError && <Note tone="danger">{errorMessage(mutation.error)}</Note>}
         <div className="row row--end">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="danger" busy={mutation.isPending} disabled={reason.trim() === ''}>Reject</Button>
+          <Button type="submit" variant="danger" busy={mutation.isPending} disabled={reason.trim() === ''}>Take down</Button>
         </div>
       </form>
     </Dialog>

@@ -15,7 +15,7 @@
  * Media loads lazily: see REEL_WINDOW below.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Icon } from '../../components/icons.tsx'
 import { Avatar, EmptyBlock } from '../../components/ui.tsx'
@@ -25,7 +25,7 @@ import { qk } from '../../app/query.ts'
 import { useIsOwnStore } from '../../app/ownership.ts'
 import { usePreferences } from '../../app/theme.ts'
 import { useInfiniteFeed } from '../../app/use-infinite-feed.ts'
-import { listReels } from '../api.ts'
+import { feedVisit, listReels, recordReelView } from '../api.ts'
 import type { Post } from '../types.ts'
 import { useEngagementState, useEngagementToggle } from '../social/engagement.ts'
 import { PostCommentsSheet } from '../social/PostCard.tsx'
@@ -44,6 +44,8 @@ type ReelMediaItem = Post['media'][number]
 const REEL_WINDOW = 1
 const SLIDE_WINDOW = 1
 const PAGE_SIZE = 6
+/** Time on screen before a reel counts as watched (DEC-0065, Proposed). */
+const WATCHED_AFTER_MS = 2000
 
 /** One photo or video of a reel. Plays only while it is the item in view. */
 function ReelMedia({
@@ -255,6 +257,7 @@ function ReelSlide({
         ) : null}
 
         <div className="reel__info">
+          {reel.sponsored ? <span className="sponsored-tag sponsored-tag--media">Sponsored</span> : null}
           <div className="reel__store">
             {storeHref ? (
               <Link to={storeHref} className="reel__store-link">
@@ -324,11 +327,22 @@ export function ReelsPage() {
   const [muted, setMuted] = useState(true)
   const startedRef = useRef(false)
 
+  // The discovery pipeline orders reels per visit (DEC-0065); the tapped reel
+  // (`?start=`) comes first and the rest follow the pipeline.
+  const visitSeed = feedVisit().seed
   const reels = useInfiniteFeed<Post>({
-    queryKey: [...qk.reels, 'viewer'],
-    fetchPage: (page) => listReels(page, PAGE_SIZE),
+    queryKey: [...qk.reels, 'viewer', visitSeed, startId ?? ''],
+    fetchPage: (page) => listReels(page, PAGE_SIZE, { start: startId }),
   })
-  const items = reels.items
+  // A reel published or removed mid-visit can shift a page; never show one twice.
+  const items = useMemo(() => {
+    const seenIds = new Set<string>()
+    return reels.items.filter((reel) => {
+      if (seenIds.has(reel.id)) return false
+      seenIds.add(reel.id)
+      return true
+    })
+  }, [reels.items])
   const state = useEngagementState({
     posts: items.map((reel) => reel.id),
     stores: [...new Set(items.map((reel) => reel.store.id))],
@@ -349,6 +363,19 @@ export function ReelsPage() {
     root.querySelectorAll('[data-reel-id]').forEach((node) => observer.observe(node))
     return () => observer.disconnect()
   }, [items.length])
+
+  // A reel on screen for two seconds counts as watched, once per page visit.
+  const recordedRef = useRef(new Set<string>())
+  useEffect(() => {
+    if (activeId === null || recordedRef.current.has(activeId)) return
+    const timer = window.setTimeout(() => {
+      recordedRef.current.add(activeId)
+      void recordReelView(activeId).catch(() => {
+        // Best effort: a missed view only means the reel is not moved back next visit.
+      })
+    }, WATCHED_AFTER_MS)
+    return () => window.clearTimeout(timer)
+  }, [activeId])
 
   // Jump to `?start=` once, then default to the first reel.
   useEffect(() => {

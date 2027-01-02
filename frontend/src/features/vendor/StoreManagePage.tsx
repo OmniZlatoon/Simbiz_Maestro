@@ -20,6 +20,8 @@ import { Avatar } from '../../components/ui.tsx'
 import { useToast } from '../../components/toast-context.ts'
 import { ApiError } from '../../app/api.ts'
 import { useVendor } from '../../app/vendor-context.ts'
+import { queryClient } from '../../app/query.ts'
+import { refreshProductLists } from '../catalogue/product-cache.ts'
 import { getVendorStore, listCategories, updateVendorStore, uploadMediaFile, type VendorStorePatch } from '../api.ts'
 import { flattenCategories } from './categoryUtils.ts'
 import { storeStateLabel, storeStateTone, type CategoryNode, type VendorStore } from '../types.ts'
@@ -326,6 +328,14 @@ export function StoreManagePage() {
         productCount={listed?.total_product_count ?? 0}
         childStoreCount={listed?.child_store_count ?? 0}
         onDeleted={() => {
+          // Its products went with it: every public list refreshes (DEC-0074).
+          refreshProductLists(queryClient)
+          // The main store is the last one (sub-stores go first): the owner
+          // goes back to onboarding to open a store again (DEC-0073).
+          if (store.is_main) {
+            void vendor.refresh().then(() => navigate('/vendor/onboarding', { replace: true }))
+            return
+          }
           void vendor.refresh()
           navigate('/vendor/stores', { replace: true })
         }}

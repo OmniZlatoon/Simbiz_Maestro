@@ -131,6 +131,7 @@ All SRS §13.2 examples are registered; `emitted` marks which a module produces 
 
 - Vendor analytics: `GET /api/v1/vendor/analytics/{overview,products,stores}` — tenant-scoped via `vendors.user_id`; see `docs/04-capabilities/analytics-intelligence.md` metric dictionary.
 - Admin analytics: `GET /api/v1/admin/analytics/platform` — aggregates only (`admin.analytics_view`).
+- Billing analytics: `GET /api/v1/admin/billing/analytics` — aggregates only (`billing.view`, DEC-0070), read from `billing_payments`, `vendor_plan_periods`, `vendor_extra_spaces`, `boosts` and the `billing.*` entries of `audit_log`. Billing actions are audit entries, not analytics events.
 - Daily discovery aggregates: `daily_discovery_metrics` (date + category + counters; written fire-and-forget by discovery).
 - Retention: `backend/src/platform/jobs/retention.ts` — anonymize at `analytics.events_anonymize_days` (365), purge at `analytics.events_retention_days` (730), `contact_clicks` at `retention.contact_clicks_days` (730), read notifications at `retention.notifications_read_days` (180); all `platform_config` keys per DEC-0018.
 

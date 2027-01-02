@@ -153,6 +153,8 @@ Roles are **permission bundles** for administrative convenience. **Authorization
 | `subscription:manage:v own` | ✗ | ✗ | ✓ | ✗ | ✓ | ✗ |
 | `billing:admin` | ✗ | ✗ | ✗ | ✗ | ✓ | ✗ |
 
+> **As built (DEC-0067, migration 0031).** The vendor's own plan, payments and add-ons use the vendor permission `vendor.manage`. In the admin portal, `billing.view` (Admin and Super Admin) shows vendors' cover and payments and can re-check a payment with Fapshi; `billing.manage` (Super Admin only) changes plan and add-on prices and limits. Staff cannot change a boost a vendor paid for (DEC-0066).
+
 #### AI Marketing
 
 | Permission | Anonymous | User | Vendor | Moderator | Admin | Support |

@@ -12,7 +12,8 @@
  * create flow works on the same store.
  */
 
-import { NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { PlanBanner } from '../billing/PlanBanner.tsx'
 import { Icon, type IconName } from '../../components/icons.tsx'
 import { Avatar } from '../../components/ui.tsx'
 import { Wordmark } from '../../components/Wordmark.tsx'
@@ -24,6 +25,7 @@ const SECTIONS: { to: string; label: string; icon: IconName; end?: boolean }[] =
   { to: '/vendor/products', label: 'Products', icon: 'package' },
   { to: '/vendor/posts', label: 'Posts & status', icon: 'megaphone' },
   { to: '/vendor/stores', label: 'Stores', icon: 'store-front' },
+  { to: '/vendor/plan', label: 'Plan & billing', icon: 'layers' },
 ]
 
 function StoreSwitcher() {
@@ -64,6 +66,11 @@ function StoreSwitcher() {
 export function StudioLayout() {
   const vendor = useVendor()
   const store = vendor.activeStore
+
+  // A vendor whose store was deleted opens a new one first (DEC-0067).
+  if (vendor.status === 'ready' && vendor.stores.length === 0) {
+    return <Navigate to="/vendor/onboarding" replace />
+  }
 
   return (
     <div className="studio">
@@ -113,7 +120,10 @@ export function StudioLayout() {
               <button type="button" className="btn btn--secondary btn--sm" onClick={() => void vendor.refresh()}>Try again</button>
             </div>
           ) : (
-            <Outlet />
+            <>
+              <PlanBanner />
+              <Outlet />
+            </>
           )}
         </main>
       </div>

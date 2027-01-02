@@ -6,6 +6,7 @@ import type { AppConfig } from '../../platform/config/config.ts'
 import { createAnalyticsController } from './analytics.controller.ts'
 import { createAnalyticsRepository } from './analytics.repository.ts'
 import { createAnalyticsRouter } from './analytics.routes.ts'
+import { createBadgesController } from './badges.ts'
 import { createNotificationsController } from './notifications.controller.ts'
 import { createNotificationsRepository } from './notifications.repository.ts'
 
@@ -47,7 +48,10 @@ export function createAnalyticsModule(deps: AnalyticsModuleDeps) {
   const repository = createAnalyticsRepository(deps.pool)
   const notificationsRepository = createNotificationsRepository(deps.pool)
   const controller = createAnalyticsController({ repository, authz, pool: deps.pool })
-  const notifications = createNotificationsController({ repository: notificationsRepository })
-  const router = createAnalyticsRouter({ controller, notifications, authz })
+  // Notification emails are sent only with NOTIFICATION_EMAILS on and a working sender (DEC-0075).
+  const emailsEnabled = deps.config.notificationEmails && deps.config.emailDelivery !== 'disabled'
+  const notifications = createNotificationsController({ repository: notificationsRepository, emailsEnabled })
+  const badges = createBadgesController({ pool: deps.pool })
+  const router = createAnalyticsRouter({ controller, notifications, badges, authz })
   return { router, authz, repository, notificationsRepository }
 }

@@ -133,11 +133,13 @@ This document contains acceptance criteria (AC-XXXX) for the Local Goods Discove
 
 ### 2.11 Monetization
 
+> **Sync with SRS v0.2 (2027-01-02).** The Monetization Plan is the leading document (DEC-0064). The product owner replaced its free Starter tier with a 30-day free trial followed by paid Growth or Business plans, paid weekly or monthly through Fapshi Mobile Money (DEC-0067); boosts appear in Sponsored slots (DEC-0066). Rows below that disagree are marked **Superseded** and kept for history. Current requirements: SRS §7.10 and FR-0236–FR-0249 in [traceability.md](../00-governance/traceability.md). Prices and limits remain Proposed (DEC-0006, DEC-0067).
+
 | ID | Criterion | When | Then | Mapped FR | Mapped US | Priority |
 |----|-----------|------|------|-----------|-----------|----------|
-| AC-0050 | Listing capacity limits displayed | Vendor views account | Current free allowance and paid tier options shown with product counts | FR-0030, FR-0089 | US-0050 | Should have |
-| AC-0051 | Premium plan subscription works | Vendor subscribes to premium plan | Plan activated; premium storefront customization and vendor tools unlocked | FR-0031, FR-0089 | US-0051 | Could have |
-| AC-0052 | Featured placement purchased | Vendor buys featured placement | Product/store marked as featured with clear "sponsored" label | FR-0032, FR-0089 | US-0052 | Could have |
+| AC-0050 | Listing capacity limits displayed | Vendor views account | Current free allowance and paid tier options shown with product counts. *Now:* trial or plan, product spaces used and left, and plan options are shown on Plan & billing (DEC-0067; FR-0236, FR-0242) | FR-0030, FR-0089 | US-0050 | Should have |
+| AC-0051 | Premium plan subscription works | Vendor subscribes to premium plan | ~~Plan activated; premium storefront customization and vendor tools unlocked~~ **Superseded** (DEC-0067): the paid plan is applied once the payment is confirmed with Fapshi; it raises product spaces and reel limits (FR-0240, FR-0245) | FR-0031, FR-0089 | US-0051 | Could have |
+| AC-0052 | Featured placement purchased | Vendor buys featured placement | Product/store marked as featured with clear "sponsored" label. *Now:* vendor-bought boosts of 3 or 7 days fill Sponsored slots (DEC-0066, DEC-0067; FR-0244) | FR-0032, FR-0089 | US-0052 | Could have |
 
 ### 2.12 Administration & Moderation
 

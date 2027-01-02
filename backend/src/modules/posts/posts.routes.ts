@@ -15,7 +15,10 @@ export interface PostsRouterDeps {
  * Public:
  * - GET /posts            community feed (optional store_id, media=image|video,
  *                         placement=community|reels|status; default community)
- * - GET /posts/reels      reels feed: posts placed in reels with a photo/video
+ * - GET /posts/reels      reels feed: posts placed in reels with a photo/video,
+ *                         ordered by the discovery pipeline (seed, since, start;
+ *                         personalised when a valid Bearer token is sent)
+ * - POST /posts/:id/view   a reel was watched (optional auth, 120/min)
  * - GET /statuses?store_id=  a store's open (24 h) statuses
  * - GET /posts/:id        post detail
  * - GET /posts/:id/comments
@@ -45,6 +48,7 @@ export function createPostsRouter(deps: PostsRouterDeps) {
 
   const engageLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 60 })
   const writeLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 20 })
+  const viewLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 120 })
 
   const vendorGuard = (handler: typeof controller.createPost) => [
     authGuard,
@@ -58,6 +62,7 @@ export function createPostsRouter(deps: PostsRouterDeps) {
   router.get('/posts', controller.listPosts)
   router.get('/posts/:id', controller.getPost)
   router.get('/posts/:id/comments', controller.listComments)
+  router.post('/posts/:id/view', viewLimiter('reel-view'), controller.recordReelView)
   router.post('/posts/:id/comments', authGuard, engageLimiter('post-comment'), controller.createComment)
 
   // Statuses (24 h, store-attributed) and the following feed.

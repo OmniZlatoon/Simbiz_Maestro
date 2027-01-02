@@ -175,6 +175,9 @@ export function createRecoveryController(deps: RecoveryControllerDeps) {
         sendApiError(response, 400, 'INVALID_CODE', INVALID_CODE_MESSAGE, request.requestId)
         return
       }
+      // A code sent by email proves the address, so the email check at sign-in
+      // does not stop the person again right after the reset.
+      if (result.channel === 'email') await repository.markEmailVerified(user.id)
       const resetToken = generateOpaqueToken(32)
       await repository.createPasswordResetToken({
         userId: user.id,

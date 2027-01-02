@@ -38,6 +38,7 @@ export function createVendorModule(deps: VendorModuleDeps) {
     authz,
     config: deps.config,
     events: createEventEmitter(deps.pool),
+    db: deps.pool,
   })
   const router = createVendorRouter({ controller, authz })
   return { router, authz, repository }

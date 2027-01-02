@@ -3,11 +3,13 @@ import { requireAdminAuth, requireAuth, requirePermission, type AuthzService } f
 import { PERMISSIONS } from '../../platform/authz/permissions.ts'
 import { createRateLimiter } from '../../platform/http/rate-limit.ts'
 import type { AnalyticsController } from './analytics.controller.ts'
+import type { BadgesController } from './badges.ts'
 import type { NotificationsController } from './notifications.controller.ts'
 
 export interface AnalyticsRouterDeps {
   controller: AnalyticsController
   notifications: NotificationsController
+  badges: BadgesController
   authz: AuthzService
 }
 
@@ -19,11 +21,13 @@ export interface AnalyticsRouterDeps {
  * - GET /admin/analytics/platform?days=N — auth + admin.analytics_view,
  *   aggregates only
  * - GET /notifications, POST /notifications/:id/read,
- *   POST /notifications/read-all — auth, own notifications only
+ *   POST /notifications/read-all, POST /notifications/read,
+ *   POST /notifications/delete — auth, own notifications only (DEC-0075)
  * - GET/PUT /users/me/notification-preferences — auth, own preferences
+ * - GET /users/me/badges — auth, own profile badges (DEC-0076)
  */
 export function createAnalyticsRouter(deps: AnalyticsRouterDeps) {
-  const { controller, notifications, authz } = deps
+  const { controller, notifications, badges, authz } = deps
   const router = Router()
   const authGuard = requireAuth(authz)
 
@@ -46,11 +50,16 @@ export function createAnalyticsRouter(deps: AnalyticsRouterDeps) {
   // In-app notifications (own data only).
   router.get('/notifications', authGuard, notifications.listNotifications)
   router.post('/notifications/read-all', authGuard, notifications.markAllRead)
+  router.post('/notifications/read', authGuard, notifications.markSelected)
+  router.post('/notifications/delete', authGuard, notifications.deleteSelected)
   router.post('/notifications/:id/read', authGuard, notifications.markRead)
 
   // Notification preferences (own profile).
   router.get('/users/me/notification-preferences', authGuard, notifications.getPreferences)
   router.put('/users/me/notification-preferences', authGuard, notifications.putPreferences)
+
+  // Profile badges (own profile only).
+  router.get('/users/me/badges', authGuard, badges.getMyBadges)
 
   return router
 }

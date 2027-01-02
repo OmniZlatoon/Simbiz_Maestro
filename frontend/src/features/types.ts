@@ -212,12 +212,16 @@ export interface StoreSearchItem {
   logo_url: string | null
   published_product_count: number
   share_url: string
+  /** True while the store has a live boost: labelled "Sponsored" wherever it appears (FR-BILL-011). */
+  sponsored?: boolean
 }
 
 /* ---------- Stores ---------- */
 
 export interface PublicStore {
   id: string
+  /** True while the store has a live boost (FR-BILL-011). */
+  sponsored?: boolean
   name: string
   slug: string
   description: string | null
@@ -271,6 +275,8 @@ export interface SavedItem {
     image_url?: string | null
     /** False once the product is unpublished — shown as "No longer listed". */
     listed?: boolean
+    /** True while the product has a live boost (FR-BILL-011). */
+    sponsored?: boolean
   } | null
 }
 
@@ -337,6 +343,8 @@ export interface FollowedStore {
   name: string
   logo_url: string | null
   followed_at: string
+  /** True while the store has a live boost (FR-BILL-011). */
+  sponsored?: boolean
 }
 
 export interface SocialCommentsPage {
@@ -365,6 +373,8 @@ export type ProductStatus =
   | 'archived'
   | 'removed'
   | 'suspended'
+  /** Over the plan's product spaces (DEC-0067); comes back when space frees up. */
+  | 'paused'
 
 export const PRODUCT_STATUS_LABELS: Record<ProductStatus, string> = {
   draft: 'Draft',
@@ -374,6 +384,7 @@ export const PRODUCT_STATUS_LABELS: Record<ProductStatus, string> = {
   archived: 'Archived',
   removed: 'Removed',
   suspended: 'Suspended',
+  paused: 'Paused (no free space)',
 }
 
 /** Set by platform administrators only (DEC-0034). */
@@ -645,6 +656,8 @@ export interface Post {
   engagement: PostEngagement
   created_at: string
   updated_at: string
+  /** True while the post has a live boost: labelled "Sponsored" wherever it appears (FR-BILL-011). */
+  sponsored?: boolean
 }
 
 export interface PostComment {
@@ -674,14 +687,66 @@ export interface AppNotification {
   title: Record<string, string>
   body: Record<string, string>
   link: string | null
+  /** The product or store the link pointed to is gone (DEC-0074); link is null then. */
+  link_gone: boolean
   read_at: string | null
   created_at: string
 }
 
+/** A profile badge (DEC-0076): role, account or store state, or an achievement. */
+export interface ProfileBadge {
+  key: string
+  kind: 'role' | 'status' | 'achievement'
+  /** 1–3 for achievements with levels. */
+  tier: number | null
+  label: Record<string, string>
+  hint: Record<string, string>
+  icon: string
+}
+
+export interface NextProfileBadge {
+  key: string
+  label: Record<string, string>
+  hint: Record<string, string>
+  icon: string
+  current: number
+  target: number
+}
+
+export interface ProfileBadges {
+  badges: ProfileBadge[]
+  next: NextProfileBadge[]
+}
+
+export type NotificationFilter = 'all' | 'unread' | 'stores' | 'activity' | 'account'
+
 export interface NotificationsPage {
   items: AppNotification[]
   unread_count: number
-  pagination: SimplePage
+  pagination: SimplePage & { total_pages: number }
+}
+
+/** One row of Profile > Notifications (DEC-0075), as the API lists it for the signed-in person. */
+export interface NotificationGroupOption {
+  key: string
+  label: Record<string, string>
+  hint: Record<string, string>
+  types: string[]
+  email_default: boolean
+}
+
+export interface NotificationPreferences {
+  in_app: boolean
+  email: boolean
+  disabled_types: string[]
+  email_disabled_types: string[]
+}
+
+export interface NotificationSettings {
+  preferences: NotificationPreferences
+  groups: NotificationGroupOption[]
+  /** False while the server does not send notification emails yet. */
+  email_available: boolean
 }
 
 /* ---------- Statuses, feeds, directory ---------- */

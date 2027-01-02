@@ -4,10 +4,13 @@
  *   suspend, close and reopen stores;
  * - the vendor shows (published) or hides (draft) an approved store;
  * - the vendor can delete the store after reading what it removes and typing
- *   the store's exact name.
+ *   the store's exact name. While a paid plan runs, the main store stays until
+ *   the plan is ended in Plan & billing (DEC-0073).
  */
 
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { Button } from '../../components/Button.tsx'
 import { Input } from '../../components/FormControls.tsx'
 import { Modal } from '../../components/Modal.tsx'
@@ -15,6 +18,7 @@ import { Icon } from '../../components/icons.tsx'
 import { useToast } from '../../components/toast-context.ts'
 import { ApiError } from '../../app/api.ts'
 import { deleteVendorStore, updateVendorStore } from '../api.ts'
+import { billingKeys, getBilling } from '../billing/billing-api.ts'
 import { storeStateLabel, storeStateTone, type StoreVisibility, type VendorStore } from '../types.ts'
 
 function formatDate(iso: string | null): string {
@@ -131,8 +135,12 @@ export function DeleteStoreSection({
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState('')
   const [deleting, setDeleting] = useState(false)
+  const billing = useQuery({ queryKey: billingKeys.overview, queryFn: getBilling, staleTime: 60_000 })
+  const planState = billing.data?.plan.state
   const matches = typed.trim() === store.name.trim()
-  const blocked = childStoreCount > 0
+  // The main store stands for the plan: a paid plan is ended first (DEC-0073).
+  const planBlocked = store.is_main && planState === 'paid'
+  const blocked = childStoreCount > 0 || planBlocked
 
   const close = () => {
     if (deleting) return
@@ -172,6 +180,12 @@ export function DeleteStoreSection({
           <p className="text-muted text-sm">Remove this store and everything in it from SiMBBiZ.</p>
         </div>
       </div>
+      {planBlocked ? (
+        <p className="danger-zone__note" role="note">
+          <Icon name="info" size={16} />
+          <span>Your store is on a paid plan. <Link to="/vendor/plan#end-plan">End your plan in Plan &amp; billing</Link> first, then you can delete the store.</span>
+        </p>
+      ) : null}
       <div>
         <Button variant="danger" onClick={() => setOpen(true)}><Icon name="trash" size={16} /> Delete store</Button>
       </div>
@@ -206,11 +220,22 @@ export function DeleteStoreSection({
             <li>Shoppers can no longer reach you through this store&rsquo;s WhatsApp, phone or email buttons.</li>
             <li>The store name and link become available to anyone else.</li>
             {store.is_main ? (
-              <li>Your vendor account stays. To sell again you would create a new store and wait for approval again.</li>
+              <li>
+                Your vendor account stays and you go back to the start screen to open a store again.
+                {planState === 'trial'
+                  ? ' While your free trial runs, the new store is free for the days left; the trial is not restarted.'
+                  : planState === 'paid'
+                    ? ' Once your plan has ended, you choose a store plan again to open a new store.'
+                    : ' Your free trial has ended, so you choose a store plan first.'}
+              </li>
             ) : null}
           </ul>
 
-          {blocked ? (
+          {planBlocked ? (
+            <p className="danger-dialog__blocked">
+              Your store is on a paid plan. <Link to="/vendor/plan#end-plan" onClick={close}>End your plan in Plan &amp; billing</Link> first.
+            </p>
+          ) : blocked ? (
             <p className="danger-dialog__blocked">
               This store has {childStoreCount === 1 ? 'a sub-store' : `${childStoreCount} sub-stores`}. Delete {childStoreCount === 1 ? 'it' : 'them'} first.
             </p>

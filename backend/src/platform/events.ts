@@ -63,6 +63,7 @@ export const EVENT_REGISTRY: Readonly<Record<string, EventRegistryEntry>> = {
   USER_FOLLOWED_STORE: { version: 1, description: 'Authenticated user followed a store.', emitted: true },
   USER_LIKED_PRODUCT: { version: 1, description: 'Authenticated user liked a product.', emitted: true },
   USER_LIKED_POST: { version: 1, description: 'Authenticated user liked a post.', emitted: true },
+  USER_VIEWED_REEL: { version: 1, description: 'Customer or visitor watched a reel for at least two seconds (DEC-0065).', emitted: true },
   USER_COMMENTED: { version: 1, description: 'User submitted an eligible comment.', emitted: true },
   USER_SAVED_PRODUCT: { version: 1, description: 'User saved a product.', emitted: true },
   USER_SAVED_POST: { version: 1, description: 'User saved a post.', emitted: true },

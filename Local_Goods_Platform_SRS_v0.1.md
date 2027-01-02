@@ -1,8 +1,8 @@
-> **LOCAL GOODS DISCOVERY & VENDOR COMMERCE PLATFORM  |  REQUIREMENTS BASELINE**
+> **SiMBBiZ — LOCAL GOODS DISCOVERY & VENDOR COMMERCE PLATFORM  |  REQUIREMENTS BASELINE**
 
 **SOFTWARE REQUIREMENTS<br>SPECIFICATION**
 
-**Local Goods Discovery & Vendor Commerce Platform**
+**SiMBBiZ — Local Goods Discovery & Vendor Commerce Platform**
 
 *Full-system product and engineering baseline*
 
@@ -11,14 +11,14 @@
 | **Document control** | **Value** |
 | --- | --- |
 | **Document ID** | **SRS-LGDC-001** |
-| **Version** | **0.1 – Initial consolidated draft** |
+| **Version** | **0.2 – Synchronised with the SiMBBiZ Monetization Plan and the decisions implemented to 2 January 2027** |
 | **Status** | **Working baseline for stakeholder review** |
 | **Initial market** | **Cameroon; expansion-ready design** |
 | **Product scope** | **Physical goods only** |
-| **Prepared on** | **11 December 2026** |
+| **Prepared on** | **11 December 2026 (v0.1); updated 2 January 2027 (v0.2)** |
 | **Approval status** | **Not yet baselined / approved** |
 
-This document captures the product decisions agreed to date.<br>Open decisions are explicitly marked for confirmation.
+This document captures the product decisions agreed to date.<br>Open decisions are explicitly marked for confirmation.<br>Version 0.2 adopts the SiMBBiZ Monetization Plan as the leading document (DEC-0064).
 
 <div style="page-break-after: always;"></div>
 
@@ -27,6 +27,11 @@ This document captures the product decisions agreed to date.<br>Open decisions a
 | **Version** | **Date** | **Authoring status** | **Summary** |
 | --- | --- | --- | --- |
 | **0.1** | **11 Dec 2026** | **Initial draft** | **Consolidates product scope, business rules, requirements, user stories, logical data model, architecture, quality attributes and release plan.** |
+| **0.2.4** | **2 Jan 2027** | **Update** | **Product owner (DEC-0068): the trial gives 10 product spaces, the Monetization Plan's Starter value, not 50; boosted items are labelled "Sponsored" everywhere they appear (FR-BILL-011). Migration 0032.** |
+| **0.2.3** | **2 Jan 2027** | **Update** | **Trial and paid store plans built with Fapshi payments (DEC-0067): 30-day trial with 50 products, Growth and Business weekly or monthly, lapse hides the store, extra spaces, vendor-bought boosts, reel limits. §7.10 statuses, FR-BILL-009 superseded in part, OD-026, OD-027 and OD-030 resolved.** |
+| **0.2.2** | **2 Jan 2027** | **Update** | **Boosts built (DEC-0066): FR-DISC-016 updated, FR-DISC-017 added, the Boost entity and FR-BILL-011 annotated.** |
+| **0.2.1** | **2 Jan 2027** | **Update** | **Discovery pipeline (DEC-0065): FR-DISC-013 to FR-DISC-016, the `USER_VIEWED_REEL` event and the ReelView entity.** |
+| **0.2** | **2 Jan 2027** | **Update** | **Adopts the SiMBBiZ Monetization Plan (22 Dec 2026) as the leading document (DEC-0064): plans, add-ons, weekly payment, the lapse rule and the 2027 scenarios (§2, §3, §5, §6, §7.10, §13, §18, §20). Records what was decided and built after v0.1 (DEC-0016 to DEC-0063): product name, languages, technology, hosting, the admin portal, sign-in and recovery channels, account messaging, media, moderation tools and the real-data rules. The plan's prices and limits are Proposed (to test).** |
 
 ## Approval and review
 
@@ -41,7 +46,9 @@ This document captures the product decisions agreed to date.<br>Open decisions a
 
 “Shall” denotes a mandatory requirement. “Should” denotes a recommended requirement that may be deferred with an explicit decision. “May” denotes an optional capability. MVP / Pilot identifies the minimum implementation needed to validate the core proposition; Later Release identifies capabilities included in the full product vision but not required for the first pilot.
 
-| **Baseline hierarchy**<br>The founder’s previously agreed product decisions are authoritative. Compatible ideas may be added only when they fit those decisions. Any conflict is resolved in favour of the existing product decisions and recorded in the decision register. |
+**Markers added in v0.2.** *(v0.2)* marks a requirement, rule or row added or changed in version 0.2. A status follows it: **Confirmed**, **Proposed**, **Open**, **Deferred** or **Superseded**, as in the decision log (`docs/00-governance/decision-log.md`), or **Implemented** when the capability is built. Identifiers in the form DEC-nnnn, FR-nnnn and NFR-nnnn refer to the decision log and the traceability matrix (`docs/00-governance/traceability.md`). "MP" refers to the Monetization Plan.
+
+| **Baseline hierarchy**<br>The founder’s previously agreed product decisions are authoritative. Compatible ideas may be added only when they fit those decisions. Any conflict is resolved in favour of the existing product decisions and recorded in the decision register.<br><br>**From v0.2:** the SiMBBiZ Monetization Plan (`SIMBBIZ_Monetization_Plan.md`, 22 December 2026) is the leading document. Where it disagrees with this SRS or any other project document, the plan prevails (DEC-0064). The plan calls its prices and limits "proposals to test", so they are recorded here as **Proposed**; its "Still to decide" items are **Open** (§20). |
 | --- |
 
 # Contents
@@ -102,6 +109,8 @@ The SRS is intended to guide product design, estimation, implementation, quality
 
 Working name: Local Goods Discovery & Vendor Commerce Platform. The final product name, brand identity and public domain are not yet confirmed.
 
+*(v0.2)* **Product name: SiMBBiZ** — spelled exactly so wherever people read it, with a wordmark-only logo (DEC-0036, Confirmed; typeface Proposed). The admin portal shows the same wordmark with an "ADMIN" tag (DEC-0048). The descriptive name above remains this document's subtitle. The apps currently run on Vercel-provided domains (DEC-0063); a custom public domain is still **Open** (OD-001).
+
 ## 1.3 Intended audience
 
 - Founder / Product Owner
@@ -138,6 +147,8 @@ Working name: Local Goods Discovery & Vendor Commerce Platform. The final produc
 
 Provide local vendors with an accessible digital presence and product-discovery channel, while giving customers a useful, engaging way to discover physical goods from local businesses. The platform combines vendor storefronts, product catalogues, social discovery, promotional media, education, analytics and optional AI-powered marketing capabilities.
 
+*(v0.2)* In the Monetization Plan's words: SiMBBiZ is a social commerce platform that puts a marketplace and a social space in one place. It is free to start and sell, and vendors pay to grow. Buyers pay nothing.
+
 ## 2.2 Product positioning
 
 The platform is a local goods discovery and vendor enablement ecosystem. It is not initially a traditional end-to-end marketplace checkout system. Customers discover products and contact vendors directly, principally through WhatsApp or other vendor-provided contact channels. Buyer and seller negotiate and complete the transaction outside the platform.
@@ -158,6 +169,8 @@ The platform is a local goods discovery and vendor enablement ecosystem. It is n
 
 - Create optional monetization through listing capacity, premium storefront capabilities, promotions, analytics and AI marketing tools.
 
+- *(v0.2)* Earn revenue from vendors through paid plans (Growth, Business) and add-ons (extra product spaces, boosts, enhanced verification), against a 2027 target of 50,000,000 FCFA (MP §Summary, §Three scenarios). The plan's own estimates range from 2.9 to 45 million; they rest on assumed payment rates, not evidence from users.
+
 - Build a modular foundation that can evolve from a pilot deployment into independently scalable services when justified.
 
 ## 2.4 Success measures
@@ -170,7 +183,11 @@ The platform is a local goods discovery and vendor enablement ecosystem. It is n
 | **Vendor intent / inquiries** | **Tracked contact actions and confirmed inquiries, reported separately.** | **Instrument from pilot** |
 | **Customer engagement** | **Follows, likes, comments, saves, reviews and repeat visits.** | **Instrument from pilot** |
 | **Vendor value perception** | **Vendor feedback on usefulness, reach and business outcomes.** | **Qualitative and survey-based** |
-| **Paid conversion** | **Vendors who choose a paid plan or optional paid service after experiencing value.** | **Do not assume before measurement** |
+| **Paid conversion** | **Vendors who choose a paid plan or optional paid service after experiencing value. *(v0.2)* Measured as the share of registered vendors on Growth and on Business; the plan's scenarios assume 3% / 6% / 12% on Growth and 0.5% / 1.5% / 3% on Business (worst / average / best).** | **Do not assume before measurement** |
+| ***(v0.2)* Vendor registrations** | **Vendors registered by the end of each 2027 quarter. Full targets: 1,000 (Q1), 3,000 (Q2), 6,000 (Q3), 10,000 (Q4).** | **Target set by the Monetization Plan** |
+| ***(v0.2)* Platform revenue** | **Vendor-to-platform revenue per quarter and per year. 2027 target: 50,000,000 FCFA. Scenario estimates: 2,880,000 / 13,500,000 / 45,000,000.** | **Target set by the plan; scenario figures are estimates** |
+| ***(v0.2)* Revenue per registered vendor** | **Average monthly revenue per registered vendor. Scenarios: 160 / 375 / 750 FCFA; about 833 FCFA is needed to reach 50 million with full registrations.** | **Instrument once paid plans exist** |
+| ***(v0.2)* Weekly-payment retention** | **Share of vendors on the weekly option who pay again in weeks 2, 3 and 4 (§7.10, FR-BILL-019).** | **Four-week test (MP)** |
 | **Platform quality** | **Availability, performance, error rate, support response and security events.** | **Operational metrics** |
 
 ## 2.5 Pilot validation context
@@ -209,6 +226,12 @@ Approximately 70–80 vendors have agreed to register, upload products, actively
 
 - Optional subscription, listing-capacity, promoted placement and premium capability management.
 
+- *(v0.2)* Vendor plans from the Monetization Plan — Starter (free), Growth and Business — with add-ons (extra product spaces, boosts labelled "Sponsored", enhanced verification), monthly or weekly payment by Mobile Money, and cash at rounded amounts (§5.2, §7.10). Values are Proposed.
+
+- *(v0.2)* A separate staff admin portal for monitoring, moderation, analytics and account administration (DEC-0040, Implemented).
+
+- *(v0.2)* Account messaging — email verification, welcome email and one-time codes by email, SMS or WhatsApp — for the platform's own accounts (DEC-0041, DEC-0042, DEC-0052, DEC-0057, Implemented).
+
 - Administration, moderation, support, notifications, audit and platform configuration.
 
 - Responsive installable Progressive Web App (PWA) for supported mobile and desktop browsers.
@@ -233,9 +256,17 @@ Approximately 70–80 vendors have agreed to register, upload products, actively
 
 - Automatically treating AI-inferred purchase intent as a confirmed sale.
 
+- *(v0.2)* Any charge to buyers: buyers pay nothing (MP §Summary).
+
+- *(v0.2)* Selling reviews or ratings, or letting any paid option change them (MP §Why vendors would pay).
+
+- *(v0.2)* Posts by shoppers, and person-to-person chat; only vendors post, through a store they own (DEC-0024).
+
 ## 3.3 Boundary between platform billing and product transactions
 
 Although the platform does not process customer payments for goods, it may later process or record vendor-to-platform payments for subscriptions, listing capacity, advertising or AI marketing credits. These are separate financial workflows and must not be confused with customer payments to vendors.
+
+*(v0.2)* Every payment in the Monetization Plan is of this kind: plan fees, extra product spaces, boosts and enhanced verification, paid by the vendor to the platform by Mobile Money or in cash. The plan's "Still to decide" list asks whether to add a **sales commission once payments happen inside the app**. That is **Open** (OD-024): it presupposes buyer payments inside the app, which §3.2, BR-013 and DEC-0002 exclude, so it cannot be adopted without an explicit scope decision.
 
 ## 3.4 Supported goods
 
@@ -250,12 +281,13 @@ The catalogue is intended for physical goods such as electronics, phones, clothi
 | **Anonymous visitor** | **Person browsing without signing in.** | **Browse stores/products, search, view public content, open vendor contact links, share public links.** |
 | **Registered user** | **Person with a platform account.** | **All visitor capabilities plus follow, like, comment, save, review, report and manage profile.** |
 | **Vendor** | **Registered user who has completed vendor onboarding.** | **All registered-user capabilities plus manage vendor profile, main store, sub-stores, catalogue, promotional content and vendor analytics.** |
-| **Vendor staff / delegated manager** | **Optional future capability.** | **Perform only store tasks explicitly delegated by the vendor owner.** |
+| **Vendor staff / delegated manager** | **Optional future capability. *(v0.2)* Offered as "staff accounts" on the Business plan (MP; Proposed). Not built.** | **Perform only store tasks explicitly delegated by the vendor owner.** |
 | **Content creator** | **Future actor who may participate in vendor promotional campaigns.** | **Create or deliver campaign content under approved campaign terms.** |
+| ***(v0.2)* Ambassador** | **Staff account registered by the Super Admin (DEC-0041). The plan's cost estimate pays ambassadors 100 FCFA per verified vendor (MP §Ambassador cost).** | **Every main-app feature except opening a store (DEC-0041); no admin portal access. Ambassador-specific features and vendor attribution are Open (OD-025).** |
 | **Moderator** | **Authorized platform worker.** | **Review reports, moderate products/content/reviews and apply approved enforcement actions.** |
 | **Support agent** | **Authorized support worker.** | **Handle support tickets and account/store issues within assigned permissions.** |
-| **Administrator** | **Platform operator.** | **Manage users, vendors, categories, policies, plans, moderation, configuration and reports.** |
-| **Super administrator** | **Highly privileged operator.** | **Manage admin roles, security settings and sensitive platform-level operations.** |
+| **Administrator** | **Platform operator.** | **Manage users, vendors, categories, policies, plans, moderation, configuration and reports. *(v0.2)* Signs in to the separate admin portal (DEC-0040).** |
+| **Super administrator** | **Highly privileged operator.** | **Manage admin roles, security settings and sensitive platform-level operations. *(v0.2)* The only role that registers Admin and Ambassador accounts (DEC-0041) and approves, suspends or closes stores (DEC-0034). Since 2026-12-31 the portal can also grant the Super Admin role; granting it replaces the Admin role (Implemented in commits 8d076b8 and 41221e8; no decision entry yet — Open, OD-029).** |
 
 ## 4.2 Identity and role model
 
@@ -288,7 +320,52 @@ The implementation should use permissions rather than scattering role-name check
 
 The platform should first demonstrate value to vendors. The pilot cohort is intended to register, publish products, actively use the platform and give feedback. The platform must not assume that pilot vendors have agreed to pay. Paid plans and optional services should be introduced only after product value and willingness to pay have been tested.
 
+*(v0.2)* The Monetization Plan keeps this approach (DEC-0006 and CD-010 stay **Confirmed**): Starter is free, so vendors can start and sell without paying, and vendors pay only to grow. Buyers pay nothing. The plan's prices and limits are proposals to test, and its revenue scenarios are estimates built on assumed payment rates. The plan's levers for conversion are: **proof first** (show each vendor their views and enquiries, then offer a boost or upgrade); **clear steps** (a vendor buying many extra spaces can see that Growth is better value); **habit around results** (post, get a buyer response, receive a notification, post again); and **trust** (reviews and ratings are never for sale).
+
 ## 5.2 Potential revenue streams
+
+*(v0.2)* §5.2.1 to §5.2.3 come from the Monetization Plan and take precedence over the list below (DEC-0064). All amounts are in FCFA (XAF, DEC-0017). **Status: Proposed (to test).**
+
+### 5.2.1 Plans
+
+| **Plan detail** | **Starter** | **Growth** | **Business** |
+| --- | --- | --- | --- |
+| **Price per month** | **Free** | **3,000** | **7,000** |
+| **Product spaces** | **10** | **40** | **150** |
+| **Reel length** | **30 seconds** | **2 minutes** | **3 minutes** |
+| **Reels per month** | **8** | **30** | **60** |
+| **Analytics** | **Basic counts** | **Views and enquiries** | **Detailed** |
+| **Extras** | **—** | **Store customisation** | **Customisation and staff accounts** |
+
+### 5.2.2 Add-ons
+
+| **Add-on** | **Price** |
+| --- | --- |
+| **One extra product space** | **200 per month** |
+| **Boost, 3 days** | **500** |
+| **Boost, 7 days** | **1,000** |
+| **Enhanced verification (shop visit)** | **2,000 per year** |
+
+Boosted posts are labelled "Sponsored". A basic verification check (phone, ID, business details) stays free. Enhanced verification is left out of the plan's revenue estimates.
+
+### 5.2.3 Weekly payment option
+
+Vendors can pay for Growth or Business by the week, so each payment is smaller. Weekly costs a little more over a year; monthly stays the cheaper choice.
+
+| **Plan** | **Weekly** | **Monthly** | **52 weekly payments** | **12 monthly payments** | **Extra for weekly** |
+| --- | --- | --- | --- | --- | --- |
+| **Growth** | **799** | **3,000** | **41,548** | **36,000** | **about 15%** |
+| **Business** | **1,799** | **7,000** | **93,548** | **84,000** | **about 11%** |
+
+- Show both choices side by side, with the line "Pay monthly and save".
+- Take Mobile Money. For cash, use 800 and 1,800.
+- Send a reminder before the week ends.
+- If a vendor does not renew, hide the extra products instead of deleting them.
+- Run a four-week test with a small group of vendors before keeping the option (FR-BILL-019). The 2027 scenarios assume monthly prices and do not include weekly payments.
+
+### 5.2.4 Earlier list of potential streams (v0.1)
+
+The streams below were listed in v0.1. Plans, extra spaces, boosts and store customisation are now covered by §5.2.1 to §5.2.3. Advanced analytics maps to the plans' analytics levels. AI marketing credits and creator campaigns are not in the Monetization Plan; they remain later capabilities (§18.1), with no price set.
 
 - Product listing capacity above a configurable free allowance.
 
@@ -302,7 +379,7 @@ The platform should first demonstrate value to vendors. The pilot cohort is inte
 
 - Optional creator promotional campaigns and campaign management.
 
-Illustrative initial listing allowance previously discussed: up to 10 products on a free plan. This is a proposed commercial parameter, not a final price or permanent entitlement; it must be configurable by administrators.
+~~Illustrative initial listing allowance previously discussed: up to 10 products on a free plan.~~ *(v0.2, Superseded by the Monetization Plan — Starter: 10 product spaces, Proposed to test.)* This is a proposed commercial parameter, not a final price or permanent entitlement; it must be configurable by administrators. The platform setting `catalogue.free_listing_limit` currently defaults to **25**; whether to set it to the plan's 10 is **Open** (OD-030). *(v0.2.3: Superseded by DEC-0067 — ~~50~~ 10 product spaces on the 30-day trial (v0.2.4, DEC-0068: the Monetization Plan's Starter value), then the paid plan's spaces.)*
 
 ## 5.3 Business rules
 
@@ -333,10 +410,59 @@ Illustrative initial listing allowance previously discussed: up to 10 products o
 | **BR-023** | **Review eligibility, one-review rules, edits and moderation must be configurable and resistant to abuse.** |
 | **BR-024** | **A vendor can be suspended or a listing removed following a documented moderation decision and appeal path.** |
 | **BR-025** | **All critical administrative actions and material vendor-account changes must be auditable.** |
+| ***(v0.2)* BR-026** | **Buyers pay nothing. Every platform charge is vendor-to-platform (MP §Summary). Confirmed.** |
+| ***(v0.2)* BR-027** | **Reviews and ratings are never for sale (MP §Why vendors would pay). No plan, boost or verification may add, remove, hide or reorder them (Proposed reading of the rule).** |
+| ***(v0.2)* BR-028** | **Boosted posts and products are labelled "Sponsored" (MP §Add-ons); refines BR-020.** |
+| ***(v0.2)* BR-029** | **Basic verification (phone, ID, business details) is free. Enhanced verification (a shop visit) is a paid yearly add-on. Both stay separate from training certificates (BR-015).** |
+| ***(v0.2)* BR-030** | **When a vendor does not renew, products above the remaining allowance are hidden, not deleted, and return when the vendor renews (MP §Weekly payment option). The plan states this for the weekly option; applying it to monthly plans and extra spaces is Proposed. Which products are hidden first is Open (OD-026).** |
+| ***(v0.2)* BR-031** | **Monthly payment is always the cheaper choice over a year. Weekly and monthly are shown side by side with "Pay monthly and save" (MP).** |
+| ***(v0.2)* BR-032** | **Plan prices, product spaces, reel length and count, boost prices and durations, and weekly and cash amounts are configuration, not code (DEC-0006). The Monetization Plan supplies the first values to test.** |
+| ***(v0.2)* BR-033** | **A vendor account is active as soon as onboarding completes. Each new store waits for Super Admin approval; vendors can only hide (draft) or show (publish) an approved store, and can delete their own store after typing its name (DEC-0034). Implemented.** |
+| ***(v0.2)* BR-034** | **Only vendors post (photos, videos, announcements, statuses), through a store they own. Shoppers never post and there is no person-to-person chat (DEC-0024). Implemented.** |
+| ***(v0.2)* BR-035** | **People follow, like and review stores and their products and posts, never other people (DEC-0029). Implemented.** |
+| ***(v0.2)* BR-036** | **A store cannot hold two non-deleted products with the same name, compared without case and surrounding spaces (DEC-0033). Implemented; the per-store scope is Proposed.** |
+| ***(v0.2)* BR-037** | **Deleting a store or product ends the activity on it (follows, likes, saves, comments, reviews, posts). Counts and lists show only live accounts and items that still exist (DEC-0062). Implemented.** |
 
 ## 5.4 Trust and reputation rules
 
 Reviews and public ratings can materially affect a vendor’s reputation. The system should apply rate limits, duplicate detection, report workflows, review moderation and transparent enforcement. WhatsApp contact is not proof of purchase; therefore, any “verified purchase” label must not be used unless a credible verification method is added and approved.
+
+*(v0.2)* Reviews and ratings are never for sale (BR-027), and boosts carry a "Sponsored" label (BR-028), so paid visibility never passes for earned reputation.
+
+## 5.5 2027 scenarios *(v0.2)*
+
+From the Monetization Plan. These are estimates built on assumed payment rates, not evidence from users.
+
+| **Assumption** | **Worst** | **Average** | **Best** |
+| --- | --- | --- | --- |
+| **Registrations reached, as share of target** | **30%** | **60%** | **100%** |
+| **Vendors registered by December** | **3,000** | **6,000** | **10,000** |
+| **Vendors on Growth** | **3%** | **6%** | **12%** |
+| **Vendors on Business** | **0.5%** | **1.5%** | **3%** |
+| **3-day boosts per 100 vendors per month** | **3** | **8** | **20** |
+| **Vendors buying 5 extra spaces** | **2%** | **5%** | **8%** |
+| **Average revenue per registered vendor per month** | **160** | **375** | **750** |
+
+The full quarterly targets are 1,000, 3,000, 6,000 and 10,000 registrations.
+
+| **Quarter** | **Worst** | **Average** | **Best** |
+| --- | --- | --- | --- |
+| **Q1** | **144,000** | **675,000** | **2,250,000** |
+| **Q2** | **432,000** | **2,025,000** | **6,750,000** |
+| **Q3** | **864,000** | **4,050,000** | **13,500,000** |
+| **Q4** | **1,440,000** | **6,750,000** | **22,500,000** |
+| **2027 total** | **2,880,000** | **13,500,000** | **45,000,000** |
+| **Monthly rate in Q4** | **480,000** | **2,250,000** | **7,500,000** |
+
+Each quarter's registration figure is counted for all three of its months, with no vendors leaving and no yearly discounts. This makes all three totals optimistic.
+
+**Ambassador cost.** At 100 FCFA per verified vendor, and if every registered vendor qualifies, ambassador payments would be 300,000 (worst), 600,000 (average) and 1,000,000 (best). Hosting, video storage, staff, marketing, payment fees, taxes and investor profit share are not yet deducted.
+
+**What each case means.**
+
+- **Worst:** revenue will not support much spending. Keep costs very low, stay in Buea and fix the reason vendors are not paying.
+- **Average:** there is a real base, but the 50 million target is far off. Improve payment rates before expanding widely.
+- **Best:** still 5 million short of target. Reaching 50 million with full registrations needs about 833 FCFA per registered vendor per month.
 
 # 6. Assumptions, Dependencies and Constraints
 
@@ -352,23 +478,27 @@ Reviews and public ratings can materially affect a vendor’s reputation. The sy
 
 - The first delivery target is a responsive web application that can be installed as a PWA on supported devices.
 
-- English is an initial working language; French and other language support need explicit confirmation.
+- ~~English is an initial working language; French and other language support need explicit confirmation.~~ *(v0.2, Superseded)* English and French at launch (DEC-0020, Confirmed); translation ownership and fallback rules remain Open.
 
-- FCFA / XAF is the expected default currency for the initial Cameroon market; multi-currency support should be possible in the data model.
+- FCFA / XAF is the expected default currency for the initial Cameroon market; multi-currency support should be possible in the data model. *(v0.2)* Confirmed: XAF, stored as integer amounts with ISO 4217 codes (DEC-0017).
+
+- *(v0.2)* Operations start in Buea, Cameroon; the plan's worst case advises staying there until vendors pay (MP).
+
+- *(v0.2)* Vendors pay the platform by Mobile Money; cash is accepted at rounded amounts (MP). The plan's payment rates are assumptions, not measurements.
 
 ## 6.2 External dependencies
 
-- Hosting provider, domain, TLS certificates, DNS and deployment environment.
+- Hosting provider, domain, TLS certificates, DNS and deployment environment. *(v0.2)* The web app, the admin portal and the API run on Vercel, on Vercel-provided domains; the apps forward `/api/v1/*` to the Production API, and protected Preview deployments use it too (DEC-0063, Confirmed; verification pending). Local development uses Docker Compose for PostgreSQL only (DEC-0022). Database hosting for production is not recorded in a decision.
 
-- Object storage and content delivery for product images and videos.
+- Object storage and content delivery for product images and videos. *(v0.2)* Cloudinary, with signed uploads and server-side verification (DEC-0016, DEC-0037).
 
-- Email / SMS / push notification providers, depending on selected channels.
+- Email / SMS / push notification providers, depending on selected channels. *(v0.2)* Brevo for account email and SMS (DEC-0057; SMS off until credits are bought). Firebase Authentication for Google sign-in (DEC-0043).
 
-- WhatsApp Business Platform / Cloud API, if and when the optional authorized integration is enabled.
+- WhatsApp Business Platform / Cloud API, if and when the optional authorized integration is enabled. *(v0.2)* Also used by the platform's own business number to send account codes, as a reply after the person writes first (DEC-0042, DEC-0052); Meta credentials are Open.
 
 - AI model and media-generation providers for optional AI marketing capabilities.
 
-- Payment provider for vendor-to-platform subscriptions or credits, if monetization is enabled.
+- Payment provider for vendor-to-platform subscriptions or credits, if monetization is enabled. *(v0.2)* Mobile Money (MP); the provider or aggregator is Open (OD-027). *(v0.2.3: Fapshi, DEC-0067.)*
 
 - Search, maps/geolocation and analytics services, where selected.
 
@@ -387,6 +517,23 @@ Reviews and public ratings can materially affect a vendor’s reputation. The sy
 
 Exact prices, subscription periods, free listing limit, supported payment gateway, hosting vendor, database deployment topology, concurrency target, SLA, final language set, verification evidence requirements, content-retention periods and legal wording remain open. The system should make configurable commercial parameters configurable rather than hardcoding them.
 
+*(v0.2)* Status of these items:
+
+| **Item** | **Status** | **Source** |
+| --- | --- | --- |
+| **Prices, product spaces, reel limits, add-on prices** | **Proposed (to test); final values Open (OD-021)** | **MP §Plans, §Add-ons, §Still to decide** |
+| **Subscription periods** | **Monthly, with a weekly option for Growth and Business (Proposed; four-week test)** | **MP §Weekly payment option** |
+| **Free listing limit** | **~~Starter: 10 product spaces (Proposed); current setting 25 (OD-030)~~ v0.2.3: trial ~~50~~ 10 product spaces for 30 days (v0.2.4, DEC-0068), then the paid plan (DEC-0067)** | **MP §Plans; `catalogue.free_listing_limit`** |
+| **Payment method / gateway** | **Mobile Money through Fapshi (DEC-0067); cash Open (OD-027)** | **MP §Weekly payment option** |
+| **Hosting vendor** | **Vercel (Confirmed; verification pending)** | **DEC-0063** |
+| **Database deployment topology** | **Open** | **DEC-0022 leaves production open** |
+| **Concurrency target and SLA** | **Set from measured pilot baselines** | **DEC-0019** |
+| **Language set** | **English and French at launch (Confirmed)** | **DEC-0020** |
+| **Content-retention periods** | **2 years active, 5 years archive, then anonymised (Confirmed base policy)** | **DEC-0018** |
+| **Verification evidence** | **Basic check free (phone, ID, business details); enhanced check by shop visit; evidence detail Open (OD-005)** | **MP §Add-ons** |
+| **Running costs and break-even point** | **Open (OD-022)** | **MP §Still to decide** |
+| **Legal wording** | **Open** | **—** |
+
 # 7. Functional Requirements
 
 The requirements below define the full intended system. “MVP/Pilot” indicates a proposed early implementation priority; it does not remove later requirements from the product vision. Acceptance statements are intended to be testable and will be expanded into detailed QA test cases.
@@ -404,21 +551,29 @@ The requirements below define the full intended system. “MVP/Pilot” indicate
 | **FR-IAM-007** | **The system shall allow an existing user to complete vendor onboarding without creating a second account.** | **MUST** | **The same user ID is associated with a vendor profile after onboarding.** |
 | **FR-IAM-008** | **The system shall support role- and permission-based access for vendor, moderator, support, administrator and super-administrator capabilities.** | **MUST** | **Unauthorized roles receive access denied responses and cannot access protected screens/actions.** |
 | **FR-IAM-009** | **The system shall provide account deactivation and a controlled account deletion / data request workflow.** | **SHOULD** | **Requests are authenticated, logged and processed according to retention/legal requirements.** |
+| ***(v0.2)* FR-IAM-010** | **The system shall let people sign up, sign in and sign out with Google (through Firebase), link a Google account to an existing account with the same email, and confirm a first Google sign-up on a second device by number match.** *(Implemented · DEC-0043 · FR-0200, FR-0201)* | **MUST** | **An unregistered Google account is told to sign up first; a linked account keeps all its resources; only the SiMBBiZ session is kept in the browser.** |
+| ***(v0.2)* FR-IAM-011** | **The system shall confirm a new email-and-password account by an emailed link and a number match, then sign the person in.** *(Implemented · DEC-0057 · FR-0213; values Proposed)* | **MUST** | **A wrong pick cancels the check; the link expires after 30 minutes; existing accounts are unaffected.** |
+| ***(v0.2)* FR-IAM-012** | **The system shall let a person reset a forgotten password with an 8-digit code, after choosing email, SMS or WhatsApp; WhatsApp codes are sent as a reply after the person messages the SiMBBiZ number.** *(Implemented · DEC-0041, DEC-0051, DEC-0052, DEC-0057 · FR-0198, FR-0199, FR-0204, FR-0205, FR-0211)* | **MUST** | **Replies never reveal whether an account exists; a channel reported off shows "Not available right now"; a reset signs the account out everywhere.** |
+| ***(v0.2)* FR-IAM-013** | **The system shall take phone numbers as a country code plus a number, with Cameroon (+237) chosen by default.** *(Implemented · DEC-0053 · FR-0206)* | **SHOULD** | **The country picker lists Cameroon first; the stored number includes the country code.** |
+| ***(v0.2)* FR-IAM-014** | **Only the Super Admin shall register Admin and Ambassador accounts; each starts pending activation and the owner sets their own password with an 8-digit code sent to their email. Ambassadors cannot open a store.** *(Implemented · DEC-0041 · FR-0193, FR-0194)* | **MUST** | **A pending account cannot sign in; the Super Admin sees a confirmation and can resend the code; onboarding is refused for ambassadors.** |
+| ***(v0.2)* FR-IAM-015** | **The system shall send account email (verification, codes, welcome, password changed) and SMS through Brevo, using one frameless, centred email layout.** *(Implemented · DEC-0057, DEC-0058 · FR-0210, FR-0212; SMS off until credits are bought)* | **SHOULD** | **The API key stays server-side; reserved test domains are never sent to; every email has a plain-text part.** |
 
 ## 7.2 Vendor onboarding and store management
 
 | **ID** | **Requirement** | **Priority** | **Acceptance / verification** |
 | --- | --- | --- | --- |
-| **FR-STORE-001** | **The system shall allow an authenticated user to apply for vendor capability and provide required vendor profile information.** | **MVP** | **Onboarding captures required fields and creates a pending or active vendor profile.** |
+| **FR-STORE-001** | **The system shall allow an authenticated user to apply for vendor capability and provide required vendor profile information.** *(v0.2: the vendor account is active at once, DEC-0034)* | **MVP** | **Onboarding captures required fields and creates a pending or active vendor profile.** |
 | **FR-STORE-002** | **The system shall support one main store for each vendor.** | **MUST** | **Database and service validation prevent a second root store for the same vendor.** |
 | **FR-STORE-003** | **The system shall allow a vendor to create multiple sub-stores / departments under the main store.** | **MUST** | **Vendor can create, edit, deactivate and order sub-stores.** |
 | **FR-STORE-004** | **The system shall capture store name, description, category, contact details, operating location and branding assets.** | **MVP** | **Valid store profile can be saved and rendered publicly.** |
 | **FR-STORE-005** | **The system shall generate a unique, shareable public URL for each main store and eligible sub-store.** | **MVP** | **URL is unique, resolves to the correct store and can be shared.** |
 | **FR-STORE-006** | **The system shall allow vendors to update store description, logo, banner, contact information and visibility settings.** | **MVP** | **Changes are validated, saved and reflected in public view.** |
-| **FR-STORE-007** | **The system shall allow vendors to set the status of a store or sub-store to draft, active, suspended or closed, subject to permissions.** | **SHOULD** | **Status transitions follow configured rules and are audited.** |
+| **FR-STORE-007** | **The system shall allow vendors to set the status of a store or sub-store to draft, active, suspended or closed, subject to permissions.** *(v0.2, Superseded by FR-STORE-011)* | **SHOULD** | **Status transitions follow configured rules and are audited.** |
 | **FR-STORE-008** | **The system shall aggregate main-store product and engagement summaries across its sub-stores.** | **SHOULD** | **Main-store dashboard totals reconcile to child store records.** |
 | **FR-STORE-009** | **The system shall display a clear vendor contact route on public store pages.** | **MVP** | **A customer can open the configured contact method from the store page.** |
-| **FR-STORE-010** | **The system shall support future delegated staff access without requiring a separate vendor identity model.** | **COULD** | **Permission design supports scoped staff assignments when released.** |
+| **FR-STORE-010** | **The system shall support future delegated staff access without requiring a separate vendor identity model.** *(v0.2: offered as "staff accounts" on the Business plan, MP; Proposed; see FR-BILL-018)* | **COULD** | **Permission design supports scoped staff assignments when released.** |
+| ***(v0.2)* FR-STORE-011** | **Store status (pending, active, suspended, closed) shall be set only by the Super Admin; new stores start pending. Vendors shall only hide (draft) or show (publish) an active store.** *(Implemented · DEC-0034 · FR-0175–FR-0177)* | **MUST** | **A vendor sending a status gets 403 STORE_STATUS_ADMIN_ONLY; a store is public only when active and published; suspensions need a duration or end time.** |
+| ***(v0.2)* FR-STORE-012** | **A vendor shall be able to delete their own store after typing its name; deleting a store or a product ends the follows, likes, saves, comments, reviews and posts on it.** *(Implemented · DEC-0034, DEC-0062 · FR-0178, FR-0217)* | **MUST** | **Deletion is soft and audited; stores with live sub-stores cannot be deleted; counts drop the ended activity.** |
 
 ## 7.3 Product catalogue and physical-goods data
 
@@ -433,12 +588,13 @@ The requirements below define the full intended system. “MVP/Pilot” indicate
 | **FR-CAT-007** | **The system shall support product variants when appropriate, such as size, colour or storage configuration.** | **SHOULD** | **A product may define variants with their own option values and optional price/availability overrides.** |
 | **FR-CAT-008** | **The system shall support a product availability status such as available, out of stock, temporarily unavailable or discontinued.** | **MVP** | **Vendor can update availability and public pages display current status.** |
 | **FR-CAT-009** | **The system shall support optional stock quantity fields without claiming to provide full warehouse or fulfilment management.** | **SHOULD** | **Quantity is optional and does not create a buyer order or delivery workflow.** |
-| **FR-CAT-010** | **The system shall enforce configurable listing limits based on the vendor’s plan or pilot entitlement.** | **MVP** | **A vendor cannot publish above the active limit unless the plan/entitlement allows it.** |
+| **FR-CAT-010** | **The system shall enforce configurable listing limits based on the vendor’s plan or pilot entitlement.** *(v0.2: plan values are Starter 10, Growth 40, Business 150 product spaces plus extra spaces, MP, Proposed. Implemented today as the larger of `catalogue.free_listing_limit` (default 25) and the entitlement's `max_products`.)* | **MVP** | **A vendor cannot publish above the active limit unless the plan/entitlement allows it.** |
 | **FR-CAT-011** | **The system shall allow draft, pending review, published, rejected, archived and removed product states.** | **MVP** | **Only permitted states are publicly visible; transitions are logged.** |
 | **FR-CAT-012** | **The system shall provide product reporting and moderation workflows.** | **MVP** | **A user can report a listing and an authorized moderator can resolve the case.** |
 | **FR-CAT-013** | **The system shall prevent service listings and service-oriented category types from being published.** | **MUST** | **Service-like listings are rejected or removed under the goods-only policy.** |
 | **FR-CAT-014** | **The system shall support product sharing through a canonical public URL.** | **MVP** | **Shared URL opens the corresponding product page.** |
 | **FR-CAT-015** | **The system shall retain a record of significant product status changes for audit and troubleshooting.** | **SHOULD** | **History records actor, action and timestamp.** |
+| ***(v0.2)* FR-CAT-016** | **A store shall not hold two non-deleted products with the same name, compared without case and surrounding spaces.** *(Implemented · DEC-0033 · FR-0174)* | **MUST** | **A duplicate returns 409 DUPLICATE_PRODUCT; different stores may use the same name.** |
 
 ## 7.4 Search, discovery and storefront experience
 
@@ -453,7 +609,14 @@ The requirements below define the full intended system. “MVP/Pilot” indicate
 | **FR-DISC-007** | **The system shall support local discovery using vendor-provided store location at a precision appropriate to the product.** | **SHOULD** | **Location filters or nearby discovery use store location only when available and permitted.** |
 | **FR-DISC-008** | **The system shall provide a useful empty state when no products match a search.** | **MVP** | **No-result page offers category suggestions or query adjustment without exposing private data.** |
 | **FR-DISC-009** | **The system shall distinguish sponsored content from organic ranking and recommendations.** | **MUST** | **Sponsored cards carry a visible label.** |
-| **FR-DISC-010** | **The discovery ranking process shall not rely only on popularity; it should consider relevance, quality, freshness and opportunity for newer vendors.** | **SHOULD** | **Ranking logic is documented, configurable and periodically evaluated for unfair outcomes.** |
+| **FR-DISC-010** | **The discovery ranking process shall not rely only on popularity; it should consider relevance, quality, freshness and opportunity for newer vendors.** | **SHOULD** | **Ranking logic is documented, configurable and periodically evaluated for unfair outcomes.** *(v0.2: the discovery pipeline, FR-DISC-013 to FR-DISC-016, DEC-0065)* |
+| ***(v0.2)* FR-DISC-011** | **Shared product and store links shall show a preview card with the item's image, name and a short description.** *(Implemented · DEC-0059 · FR-0214)* | **SHOULD** | **Open Graph and Twitter-card tags on /product/{slug} and /store/{slug}; public items only.** |
+| ***(v0.2)* FR-DISC-012** | **Long lists shall use numbered pages, with the page kept in the URL.** *(Implemented for Updates · DEC-0039 · FR-0188; other lists Proposed)* | **SHOULD** | **Reload, shared links and Back return to the same page; a page past the end falls back to the last page.** |
+| ***(v0.2)* FR-DISC-013** | **A discovery pipeline shall order the reels feed: a shuffle fixed for each visit in which every reel has the same chance of any position; for signed-in people with activity, about 70% of slots from stores and categories they engage with and the rest open discovery; the tapped reel first; the same store not twice in a row while another has reels left.** *(Implemented for reels · DEC-0065 · FR-0231; weights Proposed)* | **SHOULD** | **The same visit gives the same order with no repeats across pages; a new visit reshuffles; the share is the setting `discovery.interest_share`.** |
+| ***(v0.2)* FR-DISC-014** | **Reels a signed-in person watched (two seconds on screen) on an earlier visit shall come after every unseen reel.** *(Implemented · DEC-0065 · FR-0232; values Proposed)* | **SHOULD** | **Guests are not recorded; history is deleted with the account and after 90 days; every view is a `USER_VIEWED_REEL` event.** |
+| ***(v0.2)* FR-DISC-015** | **The same pipeline shall order the Home rails, Explore's default product order and the stores directory; search relevance and the explicit sorts stay as they are.** *(Implemented · DEC-0065 · FR-0233: Home "Picked for you" and "Stores to discover", Explore "For you" by default; products already viewed are not moved back; store interest Proposed)* | **SHOULD** | **Products and stores of every variety keep a fair chance; personal interests apply as for reels.** |
+| ***(v0.2)* FR-DISC-016** | **The pipeline shall show boosted products, stores and posts in "Sponsored" slots, at most 1 in every 6 items; staff (Admin or Super Admin) switch a boost on with start and end dates until payment is built.** *(Implemented · DEC-0065, DEC-0066 · FR-0234; slots 6, 12, … and the label in the pipeline feeds Proposed; see FR-BILL-011)* | **SHOULD** | **Every boosted item carries the "Sponsored" label; a boost stops at its end date; boosts never change reviews or ratings (BR-027).** |
+| ***(v0.2.2)* FR-DISC-017** | **Staff shall be able to change the dates of, or end, the boosts staff switched on, and shall never be able to change or end a boost a vendor paid for. A boost on a hidden or removed item shall not be shown while the item is hidden, and its end date shall not move.** *(Confirmed and Implemented · DEC-0066 · FR-0235)* | **SHOULD** | **The API refuses every change to a paid boost (409 BOOST_LOCKED), for the Super Admin too; every staff change is in the audit log; the portal marks a boost on a hidden item "not shown".** |
 
 ## 7.5 Social engagement, ratings and reviews
 
@@ -470,19 +633,23 @@ The requirements below define the full intended system. “MVP/Pilot” indicate
 | **FR-SOC-009** | **The system shall show aggregate ratings only when enough valid reviews meet configured display rules.** | **SHOULD** | **Displayed average and count are computed from eligible reviews.** |
 | **FR-SOC-010** | **The system shall apply safeguards against duplicate, spam or abusive engagement.** | **SHOULD** | **Rate limits, duplicate checks and enforcement are testable.** |
 | **FR-SOC-011** | **The system shall notify users about relevant engagement on their content and stores they follow, according to notification preferences.** | **SHOULD** | **Notification preferences and event rules are respected.** |
+| ***(v0.2)* FR-SOC-012** | **Follows, likes and reviews shall target stores and their products and posts, never people; a profile shows whom the person follows and what they saved, not follower counts.** *(Implemented · DEC-0029 · FR-0155)* | **MUST** | **No follow or like action exists on user profiles; store engagement rolls up to the owning vendor in the Studio.** |
+| ***(v0.2)* FR-SOC-013** | **Only vendors shall post, through a store they own; there shall be no person-to-person chat.** *(Implemented · DEC-0024 · FR-0150)* | **MUST** | **Non-vendors who tap "Add status" or "Share" are routed to vendor onboarding.** |
 
 ## 7.6 Promotional content and media
 
 | **ID** | **Requirement** | **Priority** | **Acceptance / verification** |
 | --- | --- | --- | --- |
 | **FR-MEDIA-001** | **The system shall allow vendors to publish eligible product demonstration and promotional posts.** | **SHOULD** | **Vendor can create, preview, submit and publish an approved post.** |
-| **FR-MEDIA-002** | **The system shall support short-form vertical video as a promotional content format.** | **Later** | **Upload and playback work within configured duration, size and codec limits.** |
+| **FR-MEDIA-002** | **The system shall support short-form vertical video as a promotional content format.** *(v0.2: Implemented as reels with a 30-second limit, DEC-0037. Plan-based lengths — 30 seconds, 2 minutes, 3 minutes — and monthly reel counts come from the MP, Proposed; see FR-BILL-016.)* | **Later** | **Upload and playback work within configured duration, size and codec limits.** |
 | **FR-MEDIA-003** | **The system shall associate promotional content with a vendor, store and optionally one or more products.** | **SHOULD** | **A post can link to a store and tagged product detail pages.** |
 | **FR-MEDIA-004** | **The system shall support media upload validation, processing, thumbnail generation and safe delivery.** | **MUST** | **Unsupported or unsafe files are rejected; approved files are transcoded and served securely.** |
 | **FR-MEDIA-005** | **The system shall require users to confirm that uploaded media is owned by them or that they have the necessary rights.** | **MUST** | **Upload flow contains rights confirmation and policy enforcement.** |
 | **FR-MEDIA-006** | **The system shall not provide unauthorized downloading of third-party videos from external platforms.** | **MUST** | **No feature scrapes or downloads external videos absent explicit authorized rights and platform permission.** |
 | **FR-MEDIA-007** | **The system shall support external links or authorized embeds where permitted by the source platform.** | **COULD** | **External content uses supported embed/link mechanisms and respects source restrictions.** |
 | **FR-MEDIA-008** | **The system shall moderate public promotional media and provide a report mechanism.** | **MUST** | **Reported content enters moderation workflow; removed content is no longer public.** |
+| ***(v0.2)* FR-MEDIA-009** | **A post shall carry one or more placements chosen by the vendor: community (Updates and the store's Posts tab), reels (the full-screen Reels feed) and status (the 24-hour status rail).** *(Implemented · DEC-0030 · FR-0151)* | **SHOULD** | **"Share a photo" defaults to reels and community; "Post a status" publishes to status only.** |
+| ***(v0.2)* FR-MEDIA-010** | **Media shall be uploaded to Cloudinary with signed uploads and verified by the API before use; credentials stay server-side.** *(Implemented · DEC-0016, DEC-0037 · FR-0182, FR-0183)* | **MUST** | **A missing or over-long asset is rejected; the measured video duration is checked against the limit.** |
 
 ## 7.7 Contact, WhatsApp and sales outcome tracking
 
@@ -523,20 +690,34 @@ The requirements below define the full intended system. “MVP/Pilot” indicate
 | **FR-EDU-004** | **The system shall issue a training certificate only after defined completion criteria are met.** | **Later** | **Certificate is linked to learner, course, issue date and verification code.** |
 | **FR-EDU-005** | **The system shall provide a way to verify the authenticity/status of a platform-issued training certificate.** | **Later** | **A public or controlled verification page validates certificate ID/status.** |
 | **FR-EDU-006** | **The system shall manage business identity verification separately from education certificates.** | **MUST** | **A training certificate never changes business verification status.** |
-| **FR-EDU-007** | **The system shall support configurable verification evidence, review status and expiry/re-verification rules.** | **Later** | **Admin can approve, reject or request further evidence with an audit trail.** |
+| **FR-EDU-007** | **The system shall support configurable verification evidence, review status and expiry/re-verification rules.** *(v0.2: two levels — basic, free; enhanced by shop visit, paid yearly — MP; see FR-BILL-012)* | **Later** | **Admin can approve, reject or request further evidence with an audit trail.** |
 
 ## 7.10 Subscriptions, listing capacity and promotions
 
+*(v0.2)* FR-BILL-009 to FR-BILL-020 implement the Monetization Plan (§5.2). Their values are **Proposed (to test)** and must be configurable (BR-032). *(v0.2.3: the product owner's brief of 2 Jan 2027 replaces the free Starter tier with a 30-day free trial of ~~50~~ 10 products (v0.2.4, DEC-0068), after which the store is hidden until the vendor pays (DEC-0067). FR-BILL-001, -003, -005, -009, -010, -011, -013, -015 and -016 are built; FR-BILL-014's cash recording, FR-BILL-012 and FR-BILL-017 onwards are not.)*
+
 | **ID** | **Requirement** | **Priority** | **Acceptance / verification** |
 | --- | --- | --- | --- |
-| **FR-BILL-001** | **The system shall support configurable vendor plans and entitlements.** | **MVP foundation** | **Admin can configure product capacity and enabled features.** |
-| **FR-BILL-002** | **The system shall support a free pilot entitlement without requiring payment before pilot participation.** | **MVP** | **Pilot vendors can publish within configured pilot limits.** |
-| **FR-BILL-003** | **The system shall enforce product listing capacity based on the vendor’s active entitlement.** | **MVP** | **Capacity limits are enforced on create/publish operations.** |
-| **FR-BILL-004** | **The system shall support future paid subscription activation, upgrades, renewals, cancellations and expiry.** | **Later** | **Status transitions and entitlement changes are auditable.** |
-| **FR-BILL-005** | **The system shall keep vendor subscription payments separate from customer-to-vendor goods transactions.** | **MUST** | **Billing records are only for platform products/services.** |
+| **FR-BILL-001** | **The system shall support configurable vendor plans and entitlements.** *(v0.2.3: Implemented as store plans — trial, Growth, Business — edited by the Super Admin in the portal, DEC-0067 · FR-0240)* | **MVP foundation** | **Admin can configure product capacity and enabled features.** |
+| **FR-BILL-002** | **The system shall support a free pilot entitlement without requiring payment before pilot participation.** *(v0.2.3: Superseded by the 30-day free trial, DEC-0067 · FR-0236)* | **MVP** | **Pilot vendors can publish within configured pilot limits.** |
+| **FR-BILL-003** | **The system shall enforce product listing capacity based on the vendor’s active entitlement.** *(v0.2.3: Implemented from the store plan plus extra spaces, DEC-0067 · FR-0242)* | **MVP** | **Capacity limits are enforced on create/publish operations.** |
+| **FR-BILL-004** | **The system shall support future paid subscription activation, upgrades, renewals, cancellations and expiry.** *(v0.2.3: activation, upgrades, renewals and expiry Implemented, audited; plans do not renew by themselves, so there is nothing to cancel; DEC-0067 · FR-0239)* | **Later** | **Status transitions and entitlement changes are auditable.** |
+| **FR-BILL-005** | **The system shall keep vendor subscription payments separate from customer-to-vendor goods transactions.** *(v0.2.3: Implemented: `billing_payments` holds only payments to SiMBBiZ through Fapshi, DEC-0067 · FR-0245)* | **MUST** | **Billing records are only for platform products/services.** |
 | **FR-BILL-006** | **The system shall support optional premium storefront and analytics entitlements.** | **Later** | **Feature access follows configured plan/entitlement rules.** |
-| **FR-BILL-007** | **The system shall support clearly labelled featured products, featured stores and sponsored placements.** | **Later** | **Paid promotion is labelled and campaign period/budget/status is managed.** |
-| **FR-BILL-008** | **The system shall support AI marketing credits or packages if AI generation is monetized.** | **Later** | **Credits are debited/refunded according to job status and policy.** |
+| **FR-BILL-007** | **The system shall support clearly labelled featured products, featured stores and sponsored placements.** *(v0.2: first form is the boost, FR-BILL-011)* | **Later** | **Paid promotion is labelled and campaign period/budget/status is managed.** |
+| **FR-BILL-008** | **The system shall support AI marketing credits or packages if AI generation is monetized.** *(v0.2: not in the Monetization Plan; no price set)* | **Later** | **Credits are debited/refunded according to job status and policy.** |
+| ***(v0.2)* FR-BILL-009** | **The system shall offer three vendor plans — Starter (free), Growth and Business — each defining a monthly price, product spaces, reel length, reels per month, analytics level and extras (§5.2.1).** *(Proposed · MP §Plans · FR-0218. v0.2.3: Superseded in part by DEC-0067 — no free Starter tier; a new vendor starts a 30-day free trial with ~~50~~ 10 products (v0.2.4, DEC-0068), then chooses Growth or Business. Implemented with the plan's Growth and Business values; analytics levels and extras not differentiated yet, OD-028.)* | **SHOULD** | **Admin can change every value without a code change; ~~a new vendor starts on Starter without paying~~ a new vendor starts the free trial without paying.** |
+| ***(v0.2)* FR-BILL-010** | **The system shall sell extra product spaces one at a time per month, and show a vendor buying many extra spaces when Growth would cost less.** *(Proposed · MP §Add-ons, §Why vendors would pay · FR-0219. v0.2.3: Implemented — 200 FCFA a space for 30 days on a paid plan, DEC-0067 · FR-0242; the "Growth would cost less" comparison is not built.)* | **SHOULD** | **Extra spaces raise the listing limit for the paid period; the comparison appears when extras cost more than the next plan.** |
+| ***(v0.2)* FR-BILL-011** | **The system shall let a vendor boost a post or product for 3 or 7 days; a boosted item is labelled "Sponsored" and the boost ends by itself.** *(Proposed · MP §Add-ons · FR-0220. v0.2.2: the boost itself is built, switched on by staff until payment exists; paid boosts will be read-only to staff, FR-DISC-017. ~~The label currently shows in the pipeline feeds only, DEC-0066.~~ v0.2.4: the label shows everywhere the item appears while its boost is live (DEC-0068). v0.2.3: vendors buy boosts — 500 FCFA for 3 days, 1,000 for 7 — for their product, store or reel, DEC-0067 · FR-0244.)* | **SHOULD** | **Boosted items carry the label everywhere they appear; the boost stops at its end time; organic ranking is unchanged for other items.** |
+| ***(v0.2)* FR-BILL-012** | **The system shall keep basic verification (phone, ID, business details) free and offer enhanced verification (shop visit) as a yearly paid add-on, each shown distinctly.** *(Proposed · MP §Add-ons · FR-0221)* | **SHOULD** | **Enhanced status expires after a year unless renewed; neither status changes training certificates.** |
+| ***(v0.2)* FR-BILL-013** | **The system shall let vendors pay for Growth or Business weekly or monthly, show both side by side with "Pay monthly and save", and remind the vendor before the paid period ends.** *(Proposed · MP §Weekly payment option · FR-0222. v0.2.3: Implemented with in-app reminders 7, 3 and 1 days before the end, DEC-0067 · FR-0240, FR-0249.)* | **SHOULD** | **The weekly option is shown only for Growth and Business; the reminder is sent before the week ends.** |
+| ***(v0.2)* FR-BILL-014** | **The system shall accept vendor payments by Mobile Money and let authorized staff record cash payments at the cash amounts (800 and 1,800 a week).** *(Proposed · MP §Weekly payment option · FR-0223. v0.2.3: Mobile Money through Fapshi Implemented — server-confirmed, idempotent, reconciled and audited, DEC-0067 · FR-0245; recording cash payments is not built.)* | **SHOULD** | **Payments are idempotent, reconciled and audited; a cash record names the staff member who took it.** |
+| ***(v0.2)* FR-BILL-015** | **When a plan or extra spaces are not renewed, the system shall hide the products above the remaining allowance instead of deleting them, and show them again when the vendor renews.** *(Proposed · MP §Weekly payment option · FR-0224. v0.2.3: Implemented, DEC-0067 · FR-0238, FR-0242 — with no plan at all the whole store is hidden; above the allowance the most recently published products pause and return oldest first.)* | **SHOULD** | **No product is deleted on lapse; hidden products are not public; renewal restores them.** |
+| ***(v0.2)* FR-BILL-016** | **The system shall enforce reel length and reels per month from the vendor's plan (Starter 30 s / 8, Growth 2 min / 30, Business 3 min / 60).** *(Proposed · MP §Plans · FR-0225. v0.2.3: Implemented — trial 30 s / 8, Growth 2 min / 30, Business 3 min / 60, checked when a reel is shared, DEC-0067 · FR-0243)* | **SHOULD** | **A longer reel or one over the monthly count is refused with the limit and the upgrade option; the 30-second limit (DEC-0037) becomes the trial value.** |
+| ***(v0.2)* FR-BILL-017** | **The system shall give vendor analytics by plan level: basic counts (Starter), views and enquiries (Growth), detailed (Business).** *(Proposed · MP §Plans · FR-0226; level contents Open, OD-028)* | **SHOULD** | **Each level shows only its metrics; every vendor still sees enough to judge value (proof first).** |
+| ***(v0.2)* FR-BILL-018** | **The system shall enable store customisation on Growth and Business, and staff accounts on Business.** *(Proposed · MP §Plans · FR-0227)* | **COULD** | **The features turn on and off with the plan; staff act only within the owner's store (FR-STORE-010).** |
+| ***(v0.2)* FR-BILL-019** | **The system shall measure the four-week weekly-payment test: how many start weekly, how many pay again in weeks 2, 3 and 4, money left after transaction fees, and whether monthly buyers switch to weekly.** *(Proposed · MP §Four-week test · FR-0228)* | **SHOULD** | **The admin portal shows the four measures for the test group.** |
+| ***(v0.2)* FR-BILL-020** | **The system shall show each vendor their views and enquiries before offering a boost or upgrade, and notify them when buyers respond to their posts.** *(Proposed · MP §Why vendors would pay · FR-0229)* | **SHOULD** | **Upgrade and boost offers appear next to the vendor's own results; notifications follow preferences (FR-NOT-002).** |
 
 ## 7.11 Notifications and communication
 
@@ -551,7 +732,7 @@ The requirements below define the full intended system. “MVP/Pilot” indicate
 
 | **ID** | **Requirement** | **Priority** | **Acceptance / verification** |
 | --- | --- | --- | --- |
-| **FR-ADM-001** | **The system shall provide a protected administration portal.** | **MVP** | **Only authorized admin accounts can access administrative functions.** |
+| **FR-ADM-001** | **The system shall provide a protected administration portal.** *(v0.2: Implemented as a separate app for Super Admin and Admin, sign-in only, DEC-0040 · FR-0192, FR-0195–FR-0197)* | **MVP** | **Only authorized admin accounts can access administrative functions.** |
 | **FR-ADM-002** | **The system shall allow authorized administrators to manage users, vendor profiles, stores and product categories.** | **MVP** | **Admin actions are permission-checked and audited.** |
 | **FR-ADM-003** | **The system shall provide a moderation queue for reported stores, products, comments, reviews and media.** | **MVP** | **Reports can be assigned, investigated, resolved or escalated.** |
 | **FR-ADM-004** | **The system shall support vendor verification workflows and display verification status distinctly from training status.** | **Later** | **Verification outcome and certificate status are separate data fields.** |
@@ -560,6 +741,11 @@ The requirements below define the full intended system. “MVP/Pilot” indicate
 | **FR-ADM-007** | **The system shall provide audit logs for critical administrator and vendor actions.** | **MUST** | **Logs capture actor, action, target, timestamp and relevant change metadata.** |
 | **FR-ADM-008** | **The system shall support configurable platform settings such as categories, plans, listing limits and content policies.** | **SHOULD** | **Authorized changes take effect without source-code edits where practical.** |
 | **FR-ADM-009** | **The system shall support moderation appeal or review of material enforcement decisions.** | **SHOULD** | **Appeal is recorded and decided by an appropriately authorized reviewer.** |
+| ***(v0.2)* FR-ADM-010** | **Portal staff shall sign in with email and password; an authenticator app is optional and, once set up, required at every sign-in.** *(Implemented · DEC-0046 · NFR-0084; conflicts with NFR-SEC-003, see §14)* | **MUST** | **`ADMIN_MFA_REQUIRED=true` makes the authenticator mandatory again.** |
+| ***(v0.2)* FR-ADM-011** | **Admins and the Super Admin shall delete accounts, staff, stores, media and categories from the portal, one or several at a time, with a reason.** *(Implemented · DEC-0054, DEC-0055 · FR-0207, FR-0208)* | **MUST** | **Long press or Select starts selection; items that cannot be deleted are listed as skipped; every deletion is audited.** |
+| ***(v0.2)* FR-ADM-012** | **Bulk delete shall offer "Select page (N)" and "Select all {total}" across every page that matches the list's search and filters.** *(Implemented · DEC-0060 · FR-0215)* | **SHOULD** | **The server refuses with 409 SELECTION_CHANGED when more items match than were shown, and above 5,000 items.** |
+| ***(v0.2)* FR-ADM-013** | **Reports shall be deletable from the portal, several at a time or all, as a soft delete with a reason.** *(Implemented · DEC-0061 · FR-0216)* | **SHOULD** | **Deleted reports leave the list, counts and queue badge; the reported content is unchanged.** |
+| ***(v0.2)* FR-ADM-014** | **The portal shall count and list only live accounts and items that still exist.** *(Implemented · DEC-0062 · FR-0217)* | **MUST** | **Contact clicks count only live stores; the reports trend counts only reports that are not deleted; the audit and security logs are kept.** |
 
 ## 7.13 Analytics and platform intelligence
 
@@ -574,6 +760,8 @@ The requirements below define the full intended system. “MVP/Pilot” indicate
 | **FR-AN-007** | **The system shall not expose one vendor’s non-public analytics or customer personal data to another vendor.** | **MUST** | **Cross-vendor reports are aggregated or access-controlled.** |
 | **FR-AN-008** | **The system shall support configurable data retention and analytics event anonymization/pseudonymization.** | **MUST** | **Retention jobs and access controls can be verified.** |
 | **FR-AN-009** | **The system shall measure feature usage and funnel drop-off to inform product improvement.** | **SHOULD** | **Events capture relevant steps without collecting unnecessary sensitive content.** |
+| ***(v0.2)* FR-AN-010** | **Vendors shall see a Studio insights dashboard for the stores they own.** *(Implemented · DEC-0035 · FR-0180, FR-0181; real follower-source tracking Deferred)* | **SHOULD** | **Figures cover only the vendor's own stores.** |
+| ***(v0.2)* FR-AN-011** | **The admin portal shall track the Monetization Plan's measures: registrations against the quarterly targets, the share of vendors on each plan, boosts and extra spaces sold, revenue per quarter, and revenue per registered vendor per month.** *(Proposed · MP §Three scenarios · FR-0230)* | **SHOULD** | **Each measure can be compared with the worst, average and best scenario values.** |
 
 ## 7.14 PWA, accessibility and platform experience
 
@@ -584,7 +772,10 @@ The requirements below define the full intended system. “MVP/Pilot” indicate
 | **FR-PWA-003** | **The PWA shall cache the application shell and selected static assets for faster repeat access.** | **SHOULD** | **Cached shell loads when offline, with clear connectivity state.** |
 | **FR-PWA-004** | **The system shall not imply that offline users can complete network-dependent actions.** | **MUST** | **Publishing, reviews, messaging and account changes require network and show recoverable errors.** |
 | **FR-PWA-005** | **The system shall provide accessible labels, keyboard navigation, sufficient contrast and meaningful error messages.** | **SHOULD** | **Accessibility review finds no critical blocker in core user journeys.** |
-| **FR-PWA-006** | **The system shall support localization-ready text, date, number and currency formatting.** | **SHOULD** | **New languages and locales can be added without redesigning the data model.** |
+| **FR-PWA-006** | **The system shall support localization-ready text, date, number and currency formatting.** *(v0.2: English and French at launch, DEC-0020)* | **SHOULD** | **New languages and locales can be added without redesigning the data model.** |
+| ***(v0.2)* FR-PWA-007** | **Layouts shall reflow by screen: bottom navigation with a centred Create button on phones (under 768 px), an icon rail on tablets, a labelled, collapsible sidebar on desktops (1200 px and wider); tablets and desktops render at 95%.** *(Implemented · DEC-0027, DEC-0039, DEC-0045 · NFR-0062, FR-0190, NFR-0083)* | **MUST** | **No phone-frame look on desktop; the sidebar choice is remembered on the device.** |
+| ***(v0.2)* FR-PWA-008** | **People shall choose an appearance theme that applies everywhere, including Vendor Studio; themes include Fox Bright and Clarity Light and Dark.** *(Implemented · DEC-0031, DEC-0035, DEC-0039 · FR-0166, FR-0189)* | **SHOULD** | **The theme is applied before first paint; every text colour meets 4.5:1 on its background.** |
+| ***(v0.2)* FR-PWA-009** | **The visual system shall follow the confirmed design decisions: purple only for a view's primary action, light glassmorphism with transparent borders, Google Sans, Material Symbols icons, and a Material 3 look in the admin portal.** *(Implemented · DEC-0026, DEC-0044, DEC-0050, DEC-0039, DEC-0049 · NFR-0061, NFR-0082, NFR-0088, NFR-0081, FR-0203)* | **SHOULD** | **Fallbacks apply without blur support, under reduced transparency or motion, and in forced-colours mode.** |
 
 ## 7.15 Customer support and platform policy
 
@@ -745,7 +936,10 @@ A category_attribute_definitions table controls the attribute name, data type, r
 | **SalesOutcome** | **Vendor-confirmed outcome linked to inquiry where applicable.** |
 | **WhatsAppIntegration** | **Authorized external account connection and permission state.** |
 | **IntegrationEvent** | **Webhook/event receipt and processing status; content minimized.** |
-| **Plan / Entitlement / Subscription** | **Commercial plan definitions, vendor entitlements and active subscription state.** |
+| **Plan / Entitlement / Subscription** | **Commercial plan definitions, vendor entitlements and active subscription state.** *(v0.2: plans, entitlements and vendor_entitlements tables exist. v0.2.3: `vendor_plan_periods` — trial, weekly or monthly periods per vendor — and `billing_payments`, DEC-0067)* |
+| ***(v0.2)* ReelView** | **Which reels a signed-in person watched, first and last time; orders their next visit (FR-DISC-014).** |
+| ***(v0.2)* Boost** | **A paid 3- or 7-day promotion of a post or product, with start, end and the "Sponsored" label (FR-BILL-011).** *(v0.2.2: table `boosts`; a boost is `granted` by staff or `purchased` by the vendor, for a product, store or reel; DEC-0066)* |
+| ***(v0.2)* AddOnPurchase** | **Extra product spaces or enhanced verification bought for a period (FR-BILL-010, FR-BILL-012).** *(v0.2.3: extra spaces in `vendor_extra_spaces`, each linked to its payment, DEC-0067)* |
 | **BillingTransaction** | **Vendor-to-platform billing only.** |
 | **PromotionCampaign** | **Paid/promotional placement configuration and performance.** |
 | **Notification / NotificationPreference** | **User notifications and opt-in preferences.** |
@@ -850,9 +1044,9 @@ VENDOR_PROFILE ──1:N── INQUIRY ──1:N── SALES_OUTCOME_HISTORY; VE
 | **Content and media** | **/media/uploads, /posts, /posts/{id}, /posts/{id}/publish** |
 | **Contact and inquiries** | **/contact-events, /inquiries, /inquiries/{id}/outcome** |
 | **Analytics** | **/vendors/me/analytics, /admin/analytics, /events/ingest** |
-| **Billing and plans** | **/plans, /subscriptions, /billing/transactions, /promotions** |
+| **Billing and plans** | **/plans, /subscriptions, /billing/transactions, /promotions** *(v0.2: also boosts and add-ons; none built yet)* |
 | **Education** | **/courses, /enrollments, /progress, /certificates/verify/{code}** |
-| **Administration** | **/admin/users, /admin/moderation/cases, /admin/categories, /admin/configuration** |
+| **Administration** | **/admin/users, /admin/moderation/cases, /admin/categories, /admin/configuration** *(v0.2: also /admin/stores, /admin/staff, /admin/reports/delete and bulk delete with `{ all, filters, expected, reason }`, DEC-0034, DEC-0041, DEC-0060, DEC-0061)* |
 | **AI marketing** | **/ai/generations, /ai/generations/{id}, /ai/credits** |
 
 ## 12.3 External integrations
@@ -863,8 +1057,10 @@ VENDOR_PROFILE ──1:N── INQUIRY ──1:N── SALES_OUTCOME_HISTORY; VE
 | **WhatsApp Business Platform / Cloud API** | **Optional authorized message/event integration.** | **Vendor opt-in, provider authorization, webhook validation, minimal data, revocation and retention policy.** |
 | **AI text/media provider** | **Generate marketing content and optionally synthetic presenter video.** | **Provider abstraction, cost controls, rights checks, content review, rate limits and disclosure.** |
 | **Object storage / CDN** | **Store and deliver product and promotional media.** | **Access control, signed URLs where appropriate, malware scanning, deletion and lifecycle policies.** |
-| **Payment gateway** | **Collect vendor-to-platform fees if paid plans are enabled.** | **Idempotent billing, webhook signature verification, reconciliation, refund/chargeback handling.** |
-| **Email / push provider** | **Notifications and account communications.** | **Preference management, retry logic, bounce handling and secure templates.** |
+| **Payment gateway** | **Collect vendor-to-platform fees if paid plans are enabled.** *(v0.2: Mobile Money, MP; v0.2.3: provider Fapshi, DEC-0067; cash Open, OD-027)* | **Idempotent billing, webhook signature verification, reconciliation, refund/chargeback handling.** |
+| **Email / push provider** | **Notifications and account communications.** *(v0.2: Brevo email and SMS, DEC-0057)* | **Preference management, retry logic, bounce handling and secure templates.** |
+| ***(v0.2)* Google sign-in (Firebase Authentication)** | **Sign up and sign in with Google (DEC-0043).** | **ID token verified by the Firebase Admin SDK; only the SiMBBiZ session is kept; service-account key never committed.** |
+| ***(v0.2)* Hosting (Vercel)** | **Serve the web app, the admin portal and the API (DEC-0063).** | **Same-origin `/api/v1/*` rewrites; Preview Deployment Protection stays on because Previews use the Production API.** |
 
 # 13. Analytics and Event Taxonomy
 
@@ -886,12 +1082,17 @@ Analytics events should be versioned and capture only defined information necess
 | **USER_SAVED_PRODUCT** | **User saved a product.** |
 | **USER_SUBMITTED_REVIEW** | **User submitted a store/product review.** |
 | **USER_CLICKED_WHATSAPP** | **User clicked a WhatsApp contact link; not a confirmed inquiry or sale.** |
+| ***(v0.2)* USER_VIEWED_REEL** | **A reel was on screen for two seconds (DEC-0065).** |
 | **VENDOR_CREATED_PRODUCT** | **Vendor created a product record.** |
 | **VENDOR_PUBLISHED_PRODUCT** | **Product became publicly available.** |
 | **VENDOR_UPDATED_AVAILABILITY** | **Vendor changed availability.** |
 | **VENDOR_COMPLETED_TRAINING** | **Vendor completed a course/assessment.** |
 | **VENDOR_CONFIRMED_SALE** | **Vendor manually confirmed an outcome.** |
-| **VENDOR_PURCHASED_SUBSCRIPTION** | **Vendor paid for a platform subscription or plan.** |
+| **VENDOR_PURCHASED_SUBSCRIPTION** | **Vendor paid for a platform subscription or plan.** *(v0.2: records the plan and the period, weekly or monthly)* |
+| ***(v0.2)* VENDOR_RENEWED_PLAN** | **A paid period was renewed (needed for the four-week test, FR-BILL-019).** |
+| ***(v0.2)* VENDOR_PLAN_LAPSED** | **A paid period ended without renewal; extra products were hidden (FR-BILL-015).** *(v0.2.3: not an analytics event yet; the vendor gets the in-app notice `billing.plan_ended`, DEC-0067)* |
+| ***(v0.2)* VENDOR_BOUGHT_BOOST** | **Vendor bought a 3- or 7-day boost.** |
+| ***(v0.2)* VENDOR_BOUGHT_EXTRA_SPACE** | **Vendor bought extra product spaces.** |
 | **AI_GENERATION_REQUESTED** | **Vendor requested AI content generation.** |
 | **AI_GENERATION_COMPLETED** | **AI generation job completed.** |
 | **MODERATION_ACTION_TAKEN** | **Moderator took an action.** |
@@ -927,7 +1128,7 @@ The thresholds below are proposed engineering baselines for planning and testing
 | **NFR-SCALE-002** | **Scalability** | **Initial concurrency, storage and media-volume targets shall be set from pilot telemetry before production capacity commitments.** | **TBD; do not invent capacity.** |
 | **NFR-SEC-001** | **Security** | **All external traffic shall use HTTPS/TLS; secrets and integration tokens shall not be stored in source control.** | **Security inspection.** |
 | **NFR-SEC-002** | **Security** | **Passwords, if locally managed, shall be hashed with a modern password-hashing algorithm and appropriate parameters; plaintext passwords shall never be stored.** | **Code/configuration review.** |
-| **NFR-SEC-003** | **Security** | **Administrative accounts shall use multi-factor authentication where supported and stronger session controls than ordinary browsing.** | **Admin security test.** |
+| **NFR-SEC-003** | **Security** | **Administrative accounts shall use multi-factor authentication where supported and stronger session controls than ordinary browsing.** | **Admin security test.** *(v0.2: conflict — DEC-0046 made the authenticator optional for portal sign-in; stronger sessions are in place, NFR-0084. Production setting Open.)* |
 | **NFR-SEC-004** | **Security** | **The system shall enforce server-side authorization and vendor ownership checks on every protected resource operation.** | **Negative authorization tests.** |
 | **NFR-SEC-005** | **Security** | **Uploads shall be validated for type and size, scanned or safely processed, and served with appropriate content-type and access controls.** | **Upload security tests.** |
 | **NFR-SEC-006** | **Security** | **The system shall apply rate limits and abuse controls to authentication, comments, reviews, reports, uploads and AI generation.** | **Abuse/load tests.** |
@@ -942,8 +1143,8 @@ The thresholds below are proposed engineering baselines for planning and testing
 | **NFR-OBS-001** | **Observability** | **Production services shall emit structured logs, metrics and error traces without logging secrets or unnecessary personal data.** | **Operational review.** |
 | **NFR-MAINT-001** | **Maintainability** | **Business rules, category attributes, listing limits and plan entitlements should be configurable without code changes where practical.** | **Admin configuration tests.** |
 | **NFR-MAINT-002** | **Maintainability** | **Source code shall be modular, reviewed, linted and covered by automated tests for critical business rules.** | **CI and code review evidence.** |
-| **NFR-PORT-001** | **Portability** | **Application components shall be containerized with reproducible builds and environment-specific configuration.** | **Docker build and deployment test.** |
-| **NFR-I18N-001** | **Localization** | **The data model and UI shall be localization-ready; final initial languages and translation ownership are to be confirmed.** | **Localization review.** |
+| **NFR-PORT-001** | **Portability** | **Application components shall be containerized with reproducible builds and environment-specific configuration.** | **Docker build and deployment test.** *(v0.2: Docker is used for local PostgreSQL only, DEC-0022; production runs on Vercel, DEC-0063. Whether containers are still required is Open.)* |
+| **NFR-I18N-001** | **Localization** | **The data model and UI shall be localization-ready; final initial languages and translation ownership are to be confirmed.** | **Localization review.** *(v0.2: English and French at launch, DEC-0020; translation ownership Open.)* |
 | **NFR-COST-001** | **Cost control** | **AI and media-generation features shall track provider usage and costs and enforce quotas or credits.** | **Cost ledger and limit tests.** |
 | **NFR-ETH-001** | **Trust** | **AI-generated media and AI-generated analytical suggestions shall be clearly identified where necessary and shall not be presented as verified facts.** | **Content and product review.** |
 
@@ -1012,7 +1213,7 @@ The product should be designed with clear domain modules and service boundaries 
 | **Social & Reviews** | **Follows, likes, comments, saves, product reviews and store reviews.** |
 | **Content & Media** | **Posts, video/image processing, storage metadata and moderation state.** |
 | **Contact & Messaging Integration** | **WhatsApp links, authorized messaging integration, inquiries and outcomes.** |
-| **Subscription & Promotion** | **Plans, entitlements, billing, listing limits and sponsored placement.** |
+| **Subscription & Promotion** | **Plans, entitlements, billing, listing limits and sponsored placement.** *(v0.2: plus weekly and monthly periods, boosts, extra spaces, enhanced verification and lapse handling, MP)* |
 | **AI Marketing** | **Generation jobs, templates, credits, provider adapters and disclosure.** |
 | **Education & Verification** | **Courses, progress, certificates and separate business verification.** |
 | **Analytics & Intelligence** | **Event ingestion, aggregation, vendor analytics and admin insights.** |
@@ -1022,8 +1223,8 @@ The product should be designed with clear domain modules and service boundaries 
 
 | **Stage** | **Deployment approach** | **Exit / evolution trigger** |
 | --- | --- | --- |
-| **Development** | **Docker-based local development; reproducible environment configuration; automated tests.** | **Core domain boundaries and CI/CD established.** |
-| **Initial pilot / production** | **Modular monolith or a small number of services; Docker Compose or equivalent; managed database/object storage where practical; reverse proxy, TLS, backups and monitoring.** | **Measured scale, reliability or team boundaries justify extraction.** |
+| **Development** | **Docker-based local development; reproducible environment configuration; automated tests.** *(v0.2: TypeScript, Express and React + Vite in npm workspaces, DEC-0021, DEC-0022)* | **Core domain boundaries and CI/CD established.** |
+| **Initial pilot / production** | **Modular monolith or a small number of services; Docker Compose or equivalent; managed database/object storage where practical; reverse proxy, TLS, backups and monitoring.** *(v0.2: Vercel for the web app, the admin portal and the API, DEC-0063)* | **Measured scale, reliability or team boundaries justify extraction.** |
 | **Growth** | **Extract high-load or independently owned modules; introduce asynchronous messaging where needed; formalize service APIs, observability and service-to-service security.** | **Independent deployment/scaling provides measurable benefit.** |
 | **Scale** | **Consider Kubernetes or another orchestrator when operational readiness, workload and availability requirements justify it.** | **Capacity planning, autoscaling and multi-service operations are proven necessary.** |
 
@@ -1095,13 +1296,15 @@ The roadmap is a proposed sequencing plan. The full-system specification include
 | **Foundation / Release 0** | **Domain model; UX flows; identity; vendor onboarding; store hierarchy; category model; infrastructure, CI/CD, observability and security baseline.** | **Establish reliable foundation.** |
 | **MVP / Vendor pilot** | **PWA; anonymous browsing; unified account; vendor onboarding; main store/sub-stores; physical product catalogue; images; category attributes; product/store pages; search; WhatsApp click-to-chat; basic admin/moderation; basic event analytics; pilot feedback.** | **Validate activation, product publishing, discovery and contact intent with 70–80 participating vendors.** |
 | **Release 1 / Engagement** | **Follows, likes, comments, saves, product/store reviews, notification preferences, short-form product demonstration content, richer discovery and vendor analytics.** | **Improve repeat engagement and vendor utility.** |
-| **Release 2 / Vendor services** | **Subscriptions and entitlements, education, assessments, training certificates, separate business verification, advanced admin reports, optional authorized WhatsApp Business integration.** | **Test value-based monetization and vendor capability development.** |
+| **Release 2 / Vendor services** | **Subscriptions and entitlements, education, assessments, training certificates, separate business verification, advanced admin reports, optional authorized WhatsApp Business integration.** *(v0.2: the Monetization Plan's plans, add-ons, weekly option and four-week test, FR-BILL-009 to FR-BILL-020. The 2027 scenarios count revenue from Q1 2027; the delivery date is Open.)* | **Test value-based monetization and vendor capability development.** |
 | **Release 3 / AI and growth** | **AI marketing studio, synthetic presenter videos, AI intelligence summaries, creator campaign marketplace, advanced promotions, recommendation improvements.** | **Introduce premium capabilities under cost and trust controls.** |
 | **Scale / Architecture evolution** | **Extract services where justified, adopt asynchronous event processing and dedicated search/analytics infrastructure as demand requires; consider Kubernetes when operationally justified.** | **Scale sustainably without premature infrastructure overhead.** |
 
 ## 18.1 MVP exclusions that remain in the full vision
 
 Features such as AI-generated presenter videos, creator campaigns, advanced training/certification, advanced subscription billing, authorized WhatsApp Business message ingestion and sophisticated predictive analytics may be deferred from MVP, but remain documented as later capabilities unless explicitly rejected through change control.
+
+*(v0.2)* **Built after v0.1, ahead of this sequence:** the separate admin portal with monitoring, analytics and bulk moderation tools; staff and ambassador accounts; Google sign-in; email verification; password recovery by email, SMS and WhatsApp; Brevo email; Cloudinary uploads with reels, statuses and post placements; link previews; the Studio insights dashboard; responsive layouts and appearance themes; Vercel deployment (DEC-0024 to DEC-0063).
 
 # 19. Risks and Mitigations
 
@@ -1118,7 +1321,11 @@ Features such as AI-generated presenter videos, creator campaigns, advanced trai
 | **R-09** | **Social content can introduce spam, abuse or copyright issues.** | **Rights confirmation, reporting, moderation, upload controls and repeat-offender enforcement.** |
 | **R-10** | **Microservices and Kubernetes may add unnecessary operational burden.** | **Start modular; extract only when measurable operational/business triggers justify it.** |
 | **R-11** | **Analytics may collect excessive personal information or produce misleading claims.** | **Data minimization, metric definitions, aggregated reports, access controls and human review of AI insights.** |
-| **R-12** | **A single vendor owner account may be insufficient for larger businesses.** | **Keep a future delegated staff-permission path in the domain design without requiring it for MVP.** |
+| **R-12** | **A single vendor owner account may be insufficient for larger businesses.** | **Keep a future delegated staff-permission path in the domain design without requiring it for MVP.** *(v0.2: offered on the Business plan, FR-BILL-018)* |
+| ***(v0.2)* R-13** | **Revenue may fall far short of the 50,000,000 FCFA target: even the best scenario is 5 million short.** | **Measure payment rates from the first paid plans; improve them before expanding beyond Buea; find running costs and the break-even point (OD-022).** |
+| ***(v0.2)* R-14** | **Weekly payers may stop after week one, and fees may eat small payments.** | **Run the four-week test with a small group and track net revenue after fees (FR-BILL-019); ask those who stop why.** |
+| ***(v0.2)* R-15** | **Hiding products on lapse may feel like a penalty and push vendors away.** | **Hide, never delete; warn before the period ends; restore everything on renewal (FR-BILL-013, FR-BILL-015).** |
+| ***(v0.2)* R-16** | **Preview deployments use the Production API, so testers can change real data.** | **Keep Vercel Preview Deployment Protection on (DEC-0063); provision a staging API when justified.** |
 
 # 20. Open Decisions and Decision Register
 
@@ -1126,26 +1333,36 @@ The following items are intentionally not finalized. They should be answered thr
 
 | **Decision ID** | **Open item** | **Current position** | **Next action** |
 | --- | --- | --- | --- |
-| **OD-001** | **Final product name, brand and domain.** | **TBD** | **Choose after brand and domain review.** |
-| **OD-002** | **Initial supported languages.** | **English working baseline; French strongly relevant for Cameroon.** | **Confirm which languages launch with MVP.** |
-| **OD-003** | **Exact free product allowance and paid listing tiers.** | **10 free products was an illustrative proposal.** | **Validate with vendors before fixing the commercial model.** |
-| **OD-004** | **Subscription billing frequency and payment provider.** | **TBD** | **Choose only after pricing and vendor willingness-to-pay validation.** |
+| **OD-001** | **Final product name, brand and domain.** | ***(v0.2)* Name and brand resolved: SiMBBiZ, wordmark-only logo (DEC-0036). Domain: Vercel-provided for now (DEC-0063).** | **Choose a custom domain.** |
+| **OD-002** | **Initial supported languages.** | ***(v0.2)* Resolved: English and French at launch (DEC-0020).** | **Settle translation ownership and fallback (ODP-0001).** |
+| **OD-003** | **Exact free product allowance and paid listing tiers.** | ***(v0.2)* Superseded by the Monetization Plan: Starter 10, Growth 40, Business 150 product spaces, extra spaces at 200 a month (Proposed to test). Final values continue as OD-021.** | **Test with vendors.** |
+| **OD-004** | **Subscription billing frequency and payment provider.** | ***(v0.2)* Frequency: monthly, with a weekly option for Growth and Business (MP, Proposed; four-week test). Method: Mobile Money and cash. Provider: Open (OD-027).** | **Run the four-week test; choose the Mobile Money provider.** |
 | **OD-005** | **Eligibility and exact fields for Verified Business.** | **Separate from training certificate.** | **Define evidence, review, expiry and appeal policies.** |
 | **OD-006** | **Review eligibility requirements.** | **Account required; no verified purchase assumption.** | **Decide whether reviews require a vendor interaction or other proof.** |
 | **OD-007** | **Product stock quantity versus availability-only model.** | **Availability status required; quantity optional.** | **Confirm whether stock quantity is needed for pilot.** |
 | **OD-008** | **Exact location precision and map-based discovery.** | **Store location can be used; customer location not required by default.** | **Confirm whether MVP needs map view or city/area search only.** |
-| **OD-009** | **Vendor staff / multiple operator accounts.** | **Future-ready permission model; not required for initial pilot.** | **Confirm when delegated store access is needed.** |
+| **OD-009** | **Vendor staff / multiple operator accounts.** | ***(v0.2)* Offered as a Business-plan extra (MP, Proposed).** | **Define what staff can do and when it is built.** |
 | **OD-010** | **AI marketing provider, languages, presenter rights and credit pricing.** | **Later release.** | **Run cost, quality, rights and user testing before implementation.** |
 | **OD-011** | **WhatsApp Business API use case and provider approval.** | **Optional, vendor opt-in, later release.** | **Define exact permitted data, message use, retention and vendor support.** |
-| **OD-012** | **Initial hosting budget and infrastructure provider.** | **TBD; Docker-based deployment.** | **Cost and reliability review before production launch.** |
+| **OD-012** | **Initial hosting budget and infrastructure provider.** | ***(v0.2)* Provider resolved: Vercel (DEC-0063). Budget Open (OD-022).** | **Cost and reliability review before production launch.** |
 | **OD-013** | **Pilot load and capacity targets.** | **Do not assume based only on vendor count.** | **Define expected concurrent browsing, media traffic and upload volume.** |
-| **OD-014** | **Availability, RPO and RTO commitments.** | **Proposed 99.5% / 24-hour RPO / 8-hour RTO.** | **Approve after hosting and operational capacity review.** |
-| **OD-015** | **Exact content retention and user data deletion policy.** | **Data minimization and legally reviewed retention.** | **Obtain legal review for launch markets.** |
+| **OD-014** | **Availability, RPO and RTO commitments.** | **Proposed 99.5% / 24-hour RPO / 8-hour RTO.** *(v0.2: targets to be set from measured pilot baselines, DEC-0019)* | **Approve after hosting and operational capacity review.** |
+| **OD-015** | **Exact content retention and user data deletion policy.** | **Data minimization and legally reviewed retention.** *(v0.2: base policy 2 years active, 5 years archive, then anonymised, DEC-0018)* | **Obtain legal review for launch markets.** |
 | **OD-016** | **Creator marketplace launch scope and compensation model.** | **Future capability.** | **Validate creator demand, campaign workflow, rights and payments.** |
 | **OD-017** | **Vendor pilot duration and quantitative success targets.** | **70–80 participating vendors; duration/metrics not yet confirmed.** | **Agree pilot timeline and activation/retention/feedback measures.** |
 | **OD-018** | **Whether reviews are allowed for vendor-owned products/stores.** | **Anti-abuse policy required.** | **Define conflict-of-interest handling and disclosure.** |
 | **OD-019** | **Whether sub-store URLs are public and independently searchable.** | **Recommended: yes, subject to vendor settings.** | **Confirm public discoverability and SEO behaviour.** |
-| **OD-020** | **Currency and internationalization policy beyond Cameroon.** | **XAF default; model should support ISO currency codes.** | **Confirm expansion order and tax/pricing display policy.** |
+| **OD-020** | **Currency and internationalization policy beyond Cameroon.** | **XAF default; model should support ISO currency codes.** *(v0.2: confirmed for the pilot, DEC-0017)* | **Confirm expansion order and tax/pricing display policy.** |
+| ***(v0.2)* OD-021** | **Final prices, product space limits and reel limits.** | **Monetization Plan values are proposals to test.** | **Decide after the tests (MP §Still to decide).** |
+| ***(v0.2)* OD-022** | **Running costs and the break-even point.** | **Not yet known; hosting, video storage, staff, marketing, payment fees, taxes and investor profit share not yet deducted.** | **Estimate costs (MP §Still to decide).** |
+| ***(v0.2)* OD-023** | **Temporary follow-reward spaces and how they affect demand for paid spaces.** | **Named in the plan, not defined.** | **Define the reward, then decide (MP §Still to decide).** |
+| ***(v0.2)* OD-024** | **Whether to add a sales commission once payments happen inside the app.** | **Conflicts with the current scope: no buyer checkout or payments (§3.2, BR-013, DEC-0002).** | **Product owner decision; adopting it needs an explicit scope change (MP §Still to decide).** |
+| ***(v0.2)* OD-025** | **How vendors are attributed to ambassadors, what "verified vendor" means for the 100 FCFA payment, and how ambassadors are paid.** | **Cost assumption in the plan; no attribution built.** | **Define the rule and the report.** |
+| ***(v0.2)* OD-026** | **Which products are hidden first on lapse, whether there is a grace period, and whether the rule also applies to monthly plans.** | **Plan says hide, not delete (weekly option).** | **Decide before FR-BILL-015 is built.** *(v0.2.3: Resolved by DEC-0067 — no plan hides the whole store with no grace period; above the allowance the most recently published pause first, weekly and monthly alike; Proposed values)* |
+| ***(v0.2)* OD-027** | **Mobile Money provider or aggregator, and how cash payments are collected and recorded.** | **Mobile Money and cash named in the plan.** | **Compare providers and fees.** *(v0.2.3: Resolved for Mobile Money: Fapshi, DEC-0067. Cash collection still Open.)* |
+| ***(v0.2)* OD-028** | **What each analytics level contains (basic counts, views and enquiries, detailed), given that "proof first" shows every vendor their views and enquiries.** | **Vendors see Studio insights today (DEC-0035).** | **Define the levels without removing the proof that drives upgrades.** |
+| ***(v0.2)* OD-029** | **Super Admin role granted from the portal.** | **Implemented 2026-12-31 (commits 8d076b8, 41221e8); no decision entry.** | **Confirm and record it in the decision log.** |
+| ***(v0.2)* OD-030** | **Free listing limit setting: 25 today (`catalogue.free_listing_limit`) versus 10 in the Starter plan.** | **Plan value Proposed.** | **Decide whether and when to change the platform setting.** *(v0.2.3: Resolved by DEC-0067 — the setting is superseded; product spaces come from the plan: trial ~~50~~ 10 (v0.2.4, DEC-0068), Growth 40, Business 150)* |
 
 ## 20.1 Confirmed product decisions
 
@@ -1167,6 +1384,14 @@ The following items are intentionally not finalized. They should be answered thr
 | **CD-014** | **Architecture is modular and Docker-based; microservices and Kubernetes are later evolution options when justified.** |
 | **CD-015** | **The platform admin portal should analyze permitted, aggregated interactions and usage to inform improvements.** |
 | **CD-016** | **The founder’s prior product decisions take precedence over conflicting supplementary documentation.** |
+| ***(v0.2)* CD-017** | **The SiMBBiZ Monetization Plan (22 Dec 2026) is the leading document; where it disagrees with this SRS or another project document, the plan prevails. Its prices and limits are proposals to test (DEC-0064).** |
+| ***(v0.2)* CD-018** | **SiMBBiZ is free to start and sell; vendors pay to grow; buyers pay nothing (MP).** |
+| ***(v0.2)* CD-019** | **The product name is SiMBBiZ, with a wordmark-only logo (DEC-0036).** |
+| ***(v0.2)* CD-020** | **English and French at launch (DEC-0020); XAF as the pilot currency, stored as integer amounts (DEC-0017).** |
+| ***(v0.2)* CD-021** | **TypeScript, Express and React + Vite in npm workspaces (DEC-0021, DEC-0022); Cloudinary for media (DEC-0016); Vercel for hosting (DEC-0063).** |
+| ***(v0.2)* CD-022** | **Only vendors post, through a store they own; no person-to-person chat; follows and likes target stores, never people (DEC-0024, DEC-0029).** |
+| ***(v0.2)* CD-023** | **Store status belongs to the Super Admin; vendors only hide or show an approved store (DEC-0034).** |
+| ***(v0.2)* CD-024** | **A separate admin portal for Super Admin and Admin; only the Super Admin registers staff and ambassadors (DEC-0040, DEC-0041).** |
 
 # Appendix A. Glossary
 
@@ -1185,6 +1410,14 @@ The following items are intentionally not finalized. They should be answered thr
 | **Verified Business** | **A status based on a distinct business/identity verification process.** |
 | **Certified Vendor** | **A status indicating completion of a platform learning/certification requirement.** |
 | **Sponsored placement** | **Paid content placement visibly distinguished from organic discovery.** |
+| ***(v0.2)* Plan** | **A vendor package — Starter (free), Growth or Business — setting product spaces, reel limits, analytics level and extras (§5.2.1).** |
+| ***(v0.2)* Product space** | **Room for one listed product; a plan includes a number of them and extra spaces can be bought.** |
+| ***(v0.2)* Boost** | **A paid 3- or 7-day promotion labelled "Sponsored".** |
+| ***(v0.2)* Reel** | **A short vertical video post shown in the Reels feed; plans limit its length and monthly count.** |
+| ***(v0.2)* Basic / enhanced verification** | **Basic: a free check of phone, ID and business details. Enhanced: a paid yearly check that includes a shop visit.** |
+| ***(v0.2)* Weekly option** | **Paying for Growth or Business by the week; dearer over a year than monthly.** |
+| ***(v0.2)* Ambassador** | **Staff account that supports vendor recruitment; cannot open a store.** |
+| ***(v0.2)* FCFA** | **The CFA franc (ISO code XAF), the currency of all amounts in the Monetization Plan.** |
 | **JSONB** | **A PostgreSQL data type for queryable JSON documents.** |
 | **RPO** | **Recovery Point Objective: maximum targeted data loss measured in time.** |
 | **RTO** | **Recovery Time Objective: target time to restore a service after disruption.** |
@@ -1213,4 +1446,10 @@ Every implementation backlog item should reference one or more SRS requirement I
 
 - Do not hardcode plan prices, product limits or AI credits that should be configurable.
 
-> CONFIDENTIAL WORKING DOCUMENT  •  SRS v0.1  •  Page {PAGE}
+- *(v0.2)* Do not charge buyers, and do not sell reviews or ratings.
+
+- *(v0.2)* Do not delete a vendor's products when a paid period lapses; hide them.
+
+- *(v0.2)* Do not build a sales commission or in-app buyer payments without an explicit scope decision (OD-024).
+
+> CONFIDENTIAL WORKING DOCUMENT  •  SRS v0.2  •  Page {PAGE}

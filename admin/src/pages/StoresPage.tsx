@@ -2,9 +2,10 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { errorMessage } from '../lib/api.ts'
-import { deleteStores, listStores, updateStore, type AdminStore } from '../lib/endpoints.ts'
+import { deleteStores, listStores, PAID_CLOSE_REASONS, updateStore, type AdminStore } from '../lib/endpoints.ts'
+import { useStaff } from '../lib/session.ts'
 import { formatDate, formatDateTime, formatNumber } from '../lib/format.ts'
-import { Badge, Button, Card, Dialog, Empty, ErrorNote, Loading, Note, PageHeader, Pager, SearchBox, Segmented, StatusBadge, TextArea, TextField, Toolbar } from '../components/ui.tsx'
+import { Badge, Button, Card, Dialog, Empty, ErrorNote, Loading, Note, PageHeader, Pager, SearchBox, Segmented, SelectField, StatusBadge, TextArea, TextField, Toolbar } from '../components/ui.tsx'
 import { usePageSize } from '../components/use-page-size.ts'
 import { useToast } from '../components/toast-context.ts'
 import { BulkDeleteDialog, SelectAllCell, SelectionBar, SelectRowCell, type BulkItem } from '../components/BulkDelete.tsx'
@@ -17,7 +18,24 @@ type StatusFilter = 'pending' | 'active' | 'suspended' | 'closed' | 'all'
 const FILTERS: StatusFilter[] = ['pending', 'active', 'suspended', 'closed', 'all']
 const NOUN = { one: 'store', many: 'stores' }
 
+/** The vendor's plan, as a chip (DEC-0072). */
+function PlanBadge({ state }: { state: AdminStore['plan_state'] }) {
+  if (state === 'paid') return <Badge tone="primary" icon="shield-check">Paid plan</Badge>
+  if (state === 'trial') return <Badge>Free trial</Badge>
+  if (state === 'lapsed') return <Badge tone="warning">No plan</Badge>
+  return null
+}
+
+/**
+ * Who may close (DEC-0072, DEC-0073): only a Super Admin closes or declines a
+ * store; a paid store also needs a reason and an authenticator code.
+ */
+function canClose(store: AdminStore, superAdmin: boolean): boolean {
+  return superAdmin && store.status !== 'closed'
+}
+
 export default function StoresPage() {
+  const superAdmin = useStaff().roles.includes('super_admin')
   const [params, setParams] = useSearchParams()
   const initial = params.get('status')
   const [status, setStatus] = useState<StatusFilter>(FILTERS.includes(initial as StatusFilter) ? (initial as StatusFilter) : 'pending')
@@ -52,7 +70,12 @@ export default function StoresPage() {
 
   return (
     <div className="page">
-      <PageHeader title="Stores" description="New stores stay hidden until approved. Suspending hides a store for a set time; closing hides it until reopened. Press and hold a store to select several and delete them." />
+      <PageHeader
+        title="Stores"
+        description={superAdmin
+          ? 'Stores in their free trial stay hidden until approved. A store on a paid plan belongs to its owner: it can be suspended for a while, and closed only with a reason and your authenticator code. Press and hold a store to select several and delete them.'
+          : 'Stores in their free trial stay hidden until approved. You can approve them, and suspend any store for a while. Only a Super Admin can decline, close or delete a store.'}
+      />
       <Toolbar>
         <Segmented
           label="Status"
@@ -61,7 +84,7 @@ export default function StoresPage() {
           options={[{ value: 'pending', label: 'Waiting' }, { value: 'active', label: 'Approved' }, { value: 'suspended', label: 'Suspended' }, { value: 'closed', label: 'Closed' }, { value: 'all', label: 'All' }]}
         />
         <SearchBox label="Search stores" placeholder="Store or vendor name" value={search} onChange={(value) => { setSearch(value); setPage(1) }} />
-        {!selection.active && items.length > 0 && (
+        {superAdmin && !selection.active && items.length > 0 && (
           <Button size="sm" variant="ghost" icon="check" className="toolbar__end" onClick={() => selection.start()} title="Or press and hold a store">Select</Button>
         )}
       </Toolbar>
@@ -80,7 +103,7 @@ export default function StoresPage() {
           <Empty icon="store" title={status === 'pending' ? 'No stores waiting for approval' : 'No stores match'} />
         ) : (
           <div className="table-wrap">
-            <table className="table table--rows table--selectable">
+            <table className={`table table--rows${superAdmin ? ' table--selectable' : ''}`}>
               <thead>
                 <tr>
                   {selection.active && <SelectAllCell selection={selection} noun={NOUN.many} />}
@@ -95,7 +118,7 @@ export default function StoresPage() {
               </thead>
               <tbody>
                 {query.data.items.map((store) => (
-                  <tr key={store.id} {...selection.rowProps(store.id)}>
+                  <tr key={store.id} {...(superAdmin ? selection.rowProps(store.id) : {})}>
                     {selection.active && <SelectRowCell selection={selection} id={store.id} name={store.name} />}
                     <th scope="row">
                       <span className="store-cell">
@@ -113,6 +136,7 @@ export default function StoresPage() {
                     <td>
                       <span className="badges">
                         <StatusBadge status={store.status} />
+                        <PlanBadge state={store.plan_state} />
                         <Badge>{store.visibility === 'published' ? 'Published by vendor' : 'Draft'}</Badge>
                       </span>
                       {store.status === 'suspended' && store.suspended_until !== null && <span className="cell-sub">Until {formatDateTime(store.suspended_until)}</span>}
@@ -126,7 +150,7 @@ export default function StoresPage() {
                         {store.status === 'pending' && <Button size="sm" variant="primary" icon="check" onClick={() => setChange({ store, status: 'active' })}>Approve</Button>}
                         {(store.status === 'suspended' || store.status === 'closed') && <Button size="sm" variant="primary" onClick={() => setChange({ store, status: 'active' })}>Reopen</Button>}
                         {(store.status === 'active' || store.status === 'suspended') && <Button size="sm" onClick={() => setChange({ store, status: 'suspended' })}>{store.status === 'suspended' ? 'Change suspension' : 'Suspend'}</Button>}
-                        {store.status !== 'closed' && <Button size="sm" variant="ghost" onClick={() => setChange({ store, status: 'closed' })}>{store.status === 'pending' ? 'Decline' : 'Close'}</Button>}
+                        {canClose(store, superAdmin) && <Button size="sm" variant="ghost" onClick={() => setChange({ store, status: 'closed' })}>{store.status === 'pending' ? 'Decline' : 'Close'}</Button>}
                       </span>
                     </td>
                   </tr>
@@ -162,23 +186,33 @@ function ChangeDialog({ change, onClose }: { change: Change; onClose: () => void
   const client = useQueryClient()
   const [reason, setReason] = useState('')
   const [days, setDays] = useState('7')
+  const [closeReason, setCloseReason] = useState('')
+  const [code, setCode] = useState('')
+  // Closing a store on a paid plan: a listed reason, a note and the
+  // authenticator code (DEC-0072).
+  const paidClose = change?.status === 'closed' && change.store.plan_state === 'paid'
   const mutation = useMutation({
     mutationFn: (input: NonNullable<Change>) =>
       updateStore(input.store.id, {
         status: input.status,
         ...(reason.trim() !== '' ? { reason: reason.trim() } : {}),
         ...(input.status === 'suspended' ? { duration_days: Number(days) } : {}),
+        ...(paidClose ? { close_reason: closeReason, mfa_code: code } : {}),
       }),
     onSuccess: (_store, input) => {
       toast.show(input.status === 'active' ? 'Store is live. The vendor was notified.' : input.status === 'suspended' ? 'Store suspended. The vendor was notified.' : 'Store closed. The vendor was notified.')
       void client.invalidateQueries({ queryKey: ['stores'] })
       void client.invalidateQueries({ queryKey: ['overview'] })
       setReason('')
+      setCloseReason('')
+      setCode('')
       onClose()
     },
+    onError: () => setCode(''),
   })
   const daysValue = Number(days)
   const invalidDays = change?.status === 'suspended' && (!Number.isInteger(daysValue) || daysValue < 1 || daysValue > 365)
+  const paidIncomplete = paidClose && (closeReason === '' || reason.trim().length < 10 || !/^\d{6}$/.test(code))
   const verb = change === null ? '' : change.status === 'active' ? (change.store.status === 'pending' ? 'Approve' : 'Reopen') : change.status === 'suspended' ? 'Suspend' : change.store.status === 'pending' ? 'Decline' : 'Close'
 
   const submit = (event: FormEvent) => {
@@ -191,12 +225,40 @@ function ChangeDialog({ change, onClose }: { change: Change; onClose: () => void
       <form className="stack" onSubmit={submit}>
         {change?.status === 'active' && <p>The store becomes visible to everyone once the vendor has published it.</p>}
         {change?.status === 'suspended' && <TextField label="Days" type="number" min={1} max={365} value={days} onChange={(event) => setDays(event.target.value)} required hint="The store reopens by itself afterwards." />}
-        {change?.status === 'closed' && <p>The store and its products are hidden until an admin reopens it.</p>}
-        <TextArea label={change?.status === 'active' ? 'Note to the vendor (optional)' : 'Reason (shown to the vendor)'} value={reason} maxLength={500} rows={3} onChange={(event) => setReason(event.target.value)} />
+        {change?.status === 'closed' && !paidClose && <p>The store and its products are hidden until an admin reopens it.</p>}
+        {paidClose && (
+          <>
+            <Note tone="warning">This store is on a paid plan and belongs to its owner. Close it only for a serious reason; consider suspending it for a while instead.</Note>
+            <SelectField label="Why must it close?" value={closeReason} onChange={(event) => setCloseReason(event.target.value)} required>
+              <option value="" disabled>Choose a reason</option>
+              {PAID_CLOSE_REASONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+            </SelectField>
+          </>
+        )}
+        <TextArea
+          label={change?.status === 'active' ? 'Note to the vendor (optional)' : paidClose ? 'What happened (shown to the vendor, at least 10 characters)' : 'Reason (shown to the vendor)'}
+          value={reason}
+          maxLength={500}
+          rows={3}
+          onChange={(event) => setReason(event.target.value)}
+          required={paidClose}
+        />
+        {paidClose && (
+          <TextField
+            label="Code from your authenticator app"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            value={code}
+            onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+            hint="Each code works once. This confirms it is really you."
+            required
+          />
+        )}
         {mutation.isError && <Note tone="danger">{errorMessage(mutation.error)}</Note>}
         <div className="row row--end">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant={change?.status === 'active' ? 'primary' : 'danger'} busy={mutation.isPending} disabled={invalidDays}>{verb}</Button>
+          <Button type="submit" variant={change?.status === 'active' ? 'primary' : 'danger'} busy={mutation.isPending} disabled={invalidDays || paidIncomplete}>{verb}</Button>
         </div>
       </form>
     </Dialog>

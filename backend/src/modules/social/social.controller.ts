@@ -297,8 +297,9 @@ export function createSocialController(deps: SocialControllerDeps) {
         return
       }
       const { items, total } = await repository.listFollowing(auth.userId, paging.page, paging.limit)
+      const boosted = await repository.liveBoosts('store', items.map((item) => item.store_id))
       response.status(200).json({
-        items: items.map(followedStoreView),
+        items: items.map((item) => ({ ...followedStoreView(item), sponsored: boosted.has(item.store_id) })),
         pagination: pageInfo(paging.page, paging.limit, total),
       })
     },
@@ -471,8 +472,12 @@ export function createSocialController(deps: SocialControllerDeps) {
         return
       }
       const { items, total } = await repository.listSaved(auth.userId, paging.page, paging.limit)
+      const boosted = await repository.liveBoosts('product', items.filter((item) => item.target_type === 'product').map((item) => item.target_id))
       response.status(200).json({
-        items: items.map(savedItemView),
+        items: items.map((item) => {
+          const view = savedItemView(item)
+          return view.product === null ? view : { ...view, product: { ...view.product, sponsored: boosted.has(item.target_id) } }
+        }),
         pagination: pageInfo(paging.page, paging.limit, total),
       })
     },

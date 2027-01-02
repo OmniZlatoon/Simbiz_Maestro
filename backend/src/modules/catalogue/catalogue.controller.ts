@@ -313,7 +313,11 @@ export function createCatalogueController(deps: CatalogueControllerDeps) {
   const UNPUBLISH_EDGES: Readonly<Record<string, ProductStatus>> = {
     published: 'archived',
     pending_review: 'draft',
+    // A paused product (over the plan's spaces, DEC-0067) can be put away.
+    paused: 'archived',
   }
+
+  const PLAN_REQUIRED_MESSAGE = 'Your free trial or plan has ended. Choose a plan to add and publish products again; nothing has been deleted.'
 
   /** Publication completeness guard (state-machines.md §3.4). */
   async function publicationBlockers(product: ProductRecord): Promise<string[]> {
@@ -811,6 +815,19 @@ export function createCatalogueController(deps: CatalogueControllerDeps) {
       const context = await ownedStoreContext(request, response, vendor)
       if (context === null) return
 
+      // Product spaces (FR-CAT-010, DEC-0067): all non-deleted products across
+      // the vendor's stores count against the store plan's allowance.
+      const plan = await repository.resolvePlanAllowance(vendor.vendorId)
+      if (plan.state === 'lapsed') {
+        sendError(response, request, 409, 'PLAN_REQUIRED', PLAN_REQUIRED_MESSAGE)
+        return
+      }
+      const count = await repository.countVendorProducts(vendor.vendorId)
+      if (count >= plan.allowance) {
+        sendError(response, request, 409, 'LISTING_LIMIT_REACHED', `All ${plan.allowance} product spaces on your plan are used. Upgrade, buy extra spaces or delete products first.`)
+        return
+      }
+
       const body = (request.body ?? {}) as Record<string, unknown>
       const name = typeof body.name === 'string' ? body.name.trim() : ''
       if (name === '' || name.length > MAX_NAME_LENGTH) {
@@ -852,16 +869,6 @@ export function createCatalogueController(deps: CatalogueControllerDeps) {
         return
       }
 
-      // Listing limit (FR-CAT-010, DEC-0006): counts all non-deleted products
-      // across the vendor's stores against the effective entitlement/config cap.
-      const limit = await repository.resolveListingLimit(vendor.vendorId)
-      if (limit !== null) {
-        const count = await repository.countVendorProducts(vendor.vendorId)
-        if (count >= limit) {
-          sendError(response, request, 409, 'LISTING_LIMIT_REACHED', `Listing limit reached (${limit}). Upgrade the plan or remove products first.`)
-          return
-        }
-      }
 
       const slug = await resolveProductSlug(request, response, body.slug, name)
       if (slug === null) return
@@ -1049,7 +1056,7 @@ export function createCatalogueController(deps: CatalogueControllerDeps) {
       // product returns it to pending_review so changed content is re-reviewed
       // before it is public again (state-machines.md §3).
       let statusChanged = false
-      if (product.status === 'published' && fields.status === undefined) {
+      if ((product.status === 'published' || product.status === 'paused') && fields.status === undefined) {
         fields.status = 'pending_review'
         statusChanged = true
       }
@@ -1062,7 +1069,7 @@ export function createCatalogueController(deps: CatalogueControllerDeps) {
       }
       await audit(vendor.userId, statusChanged ? 'product.updated_requires_review' : 'product.updated', product.id, {
         fields: touched,
-        ...(statusChanged ? { from: 'published', to: 'pending_review' } : {}),
+        ...(statusChanged ? { from: product.status, to: 'pending_review' } : {}),
       })
       const updated = await repository.findProductById(product.id)
       response.status(200).json(updated === null ? productView(product) : productView(updated))
@@ -1134,6 +1141,10 @@ export function createCatalogueController(deps: CatalogueControllerDeps) {
         return
       }
 
+      if (product.status === 'paused') {
+        sendError(response, request, 409, 'PRODUCT_PAUSED', 'This product is paused because your plan has no free product space. It comes back by itself when space frees up: unpublish another product, upgrade or buy extra spaces.')
+        return
+      }
       const target = PUBLISH_EDGES[product.status]
       if (target === undefined) {
         sendError(response, request, 409, 'INVALID_STATUS_TRANSITION', `Cannot publish a product in status ${product.status}.`)
@@ -1159,13 +1170,15 @@ export function createCatalogueController(deps: CatalogueControllerDeps) {
         sendError(response, request, 409, 'PRODUCT_INCOMPLETE', `Product is not ready for publication; missing or invalid: ${blockers.join(', ')}.`)
         return
       }
-      const limit = await repository.resolveListingLimit(vendor.vendorId)
-      if (limit !== null) {
-        const published = await repository.countVendorPublishedProducts(vendor.vendorId)
-        if (published >= limit) {
-          sendError(response, request, 409, 'LISTING_LIMIT_REACHED', `Published listing limit reached (${limit}).`)
-          return
-        }
+      const plan = await repository.resolvePlanAllowance(vendor.vendorId)
+      if (plan.state === 'lapsed') {
+        sendError(response, request, 409, 'PLAN_REQUIRED', PLAN_REQUIRED_MESSAGE)
+        return
+      }
+      const published = await repository.countVendorPublishedProducts(vendor.vendorId)
+      if (published >= plan.allowance) {
+        sendError(response, request, 409, 'LISTING_LIMIT_REACHED', `All ${plan.allowance} product spaces on your plan are in use. Unpublish a product, upgrade or buy extra spaces.`)
+        return
       }
       await repository.setProductStatus(product.id, 'published')
       track(vendor.userId, {

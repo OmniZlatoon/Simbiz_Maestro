@@ -557,7 +557,7 @@ This log records all approved product and architectural decisions for the Local 
 ### DEC-0034: Store Approval by Super Admin, Vendor Draft/Publish Only, Owner Deletion
 - **Date**: 2026-12-26
 - **Title**: Store status belongs to the super admin; vendors only hide or show an approved store, and can delete their own store after typing its name
-- **Status**: Confirmed (items 1–6 and 8). **Proposed**: the defaults and limits marked below. **Open**: two-factor confirmation for deletion
+- **Status**: Confirmed (items 1–6 and 8). **Proposed**: the defaults and limits marked below. **Open**: two-factor confirmation for deletion. **Superseded in part** (2027-01-02): item 4 by DEC-0072 (Admins review and suspend stores; closing stays with Super Admins, with a reason and an authenticator code for a store on a paid plan)
 - **Context**: Vendors could move their own store between draft, active, suspended and closed. A vendor closed "UI/UX combi" by mistake. The product owner asked that vendors no longer suspend, close or activate a store, that the vendor account be active immediately while each store waits for super-admin approval, that vendors only draft (hide) or publish (show) an approved store, that super admins get a list of all stores and a PATCH to activate, suspend for a given time or close down (not delete) a store, that owners can delete their store after a warning dialog and typing the store name, that the closed store be reopened, and that the status and reels screens follow the selected theme.
 - **Decision**:
   1. **Vendor active on onboarding.** The vendor account is `active` at once; `VENDOR_AUTO_ACTIVATE` is removed. This replaces the T5 rule that kept new vendors `pending` (vendor module README). Vendor application review (ODP-0005, Wave K) is unchanged but no longer blocks selling; whether verification should later gate store approval is **Open**.
@@ -715,7 +715,7 @@ This log records all approved product and architectural decisions for the Local 
 ### DEC-0043: Google Sign-In through Firebase, with Account Linking and a First-Sign-Up Device Check
 
 - **Date**: 2026-12-29
-- **Status**: Confirmed (Google sign-in, sign-up and sign-out on the web app using the project's Firebase configuration; the Google button on the auth screens; an unregistered Google account that tries to sign in is told the account is not found in this system unless it signs up; a matching Google account takes priority and is linked to the existing account with all its resources; a first sign-up shows a number to confirm on another device, and people with only one device go straight through). Resolves ODP-0011. **Proposed**: the implementation choices marked below.
+- **Status**: **Implementation superseded by DEC-0077 (2027-01-02)** and **rebuilt by DEC-0078 (2027-01-02)**; the second-device check (item 3) was dropped by the product owner in DEC-0078. The other product rules below still apply. Confirmed (Google sign-in, sign-up and sign-out on the web app using the project's Firebase configuration; the Google button on the auth screens; an unregistered Google account that tries to sign in is told the account is not found in this system unless it signs up; a matching Google account takes priority and is linked to the existing account with all its resources; a first sign-up shows a number to confirm on another device, and people with only one device go straight through). Resolves ODP-0011. **Proposed**: the implementation choices marked below.
 - **Context**: Product owner request and answers 1, 2 and 7 of 2026-12-29.
 - **Decision**:
   1. The browser signs in with Google through Firebase in a popup, sends the ID token once, and signs Firebase out; only the SiMBBiZ session is kept. The API verifies the token with the Firebase Admin SDK (signature, audience, expiry, revocation) and requires the Google provider, a verified email and a sign-in within the last 5 minutes.
@@ -1100,6 +1100,397 @@ This log records all approved product and architectural decisions for the Local 
 
 ---
 
+### DEC-0064: The SiMBBiZ Monetization Plan Is the Leading Document
+
+- **Date**: 2027-01-02
+- **Status**: Confirmed (the plan is the leading document and supersedes the other project documents where they disagree). **Proposed**: the plan's prices and limits, which the plan itself calls "proposals to test". **Open**: the plan's "Still to decide" items and the conflicts listed below.
+- **Context**: Product owner, 2027-01-02, after the plan (`SIMBBIZ_Monetization_Plan_Branded.pdf`, 22 December 2026) was converted to `SIMBBIZ_Monetization_Plan.md`: "to clarify all doubts, this plan superseeds the other docs and stand as our leading document. Update the SRS document based on this document and any other operation that we've carried out so far in the system that is not in the SRS."
+- **Decision**:
+  1. `SIMBBIZ_Monetization_Plan.md` is the leading document. Where it disagrees with the SRS or any other project document, the plan prevails. Subjects the plan does not cover keep their existing decisions.
+  2. The SRS becomes version 0.2 (file name unchanged): it takes in the plan (§2, §3, §5, §6, §7.10, §13, §18, §20) and the decisions implemented since v0.1 (DEC-0016 to DEC-0063).
+  3. The model: free to start and sell, vendors pay to grow, buyers pay nothing. Plans Starter (free), Growth (3,000 FCFA a month) and Business (7,000); add-ons (extra product space, 3- and 7-day boosts labelled "Sponsored", enhanced verification by shop visit); basic verification free; a weekly option for Growth and Business (799 and 1,799, or 800 and 1,800 in cash) by Mobile Money, tested for four weeks; products hidden, not deleted, when a vendor does not renew; reviews and ratings never for sale.
+  4. **Proposed (to test)**: every price, product-space count, reel length and count, add-on price and weekly amount in the plan, and the 2027 scenario figures (estimates, not evidence). They are configuration values under DEC-0006, which stays Confirmed.
+  5. **Superseded**: the tiers, prices, trials, payment methods and buyer subscriptions in `04-capabilities/subscriptions-monetization.md`, and the SRS v0.1 "illustrative" allowance of 10 free products (OD-003).
+  6. **Open** (SRS §20): final prices and limits (OD-021); running costs and break-even (OD-022); temporary follow-reward spaces (OD-023); a sales commission once payments happen inside the app (OD-024); ambassador attribution and payment (OD-025); which products are hidden on lapse (OD-026); the Mobile Money provider and cash handling (OD-027); the contents of each analytics level (OD-028); the free listing limit setting (OD-030).
+- **Conflicts found**:
+  - **Sales commission** (plan, "Still to decide") presupposes buyer payments inside the app, which DEC-0002 and SRS §3.2 exclude. Left Open; adopting it needs an explicit scope decision.
+  - **Free listing limit**: `catalogue.free_listing_limit` defaults to 25 (migration 0006); the Starter plan proposes 10. The setting is unchanged; OD-030.
+  - **Reel length**: DEC-0037 sets 30 seconds for everyone; the plan keeps 30 seconds for Starter and proposes 2 and 3 minutes for Growth and Business. Not built (SRS FR-BILL-016).
+  - **Analytics**: every vendor sees Studio insights today (DEC-0035); the plan gives Starter "basic counts" while its "proof first" lever shows every vendor their views and enquiries. OD-028.
+  - **Unpaid vendors**: `subscriptions-monetization.md` suspended a vendor after a 3-day grace period; the plan hides the extra products instead. The plan prevails.
+- **Rationale**: One leading document ends the disagreement between the illustrative SRS values, the draft capability document and the plan; keeping its values Proposed follows the plan's own wording and DEC-0006.
+- **Authority**: Product Owner (instruction, 2027-01-02)
+- **Affected Documents**: `Local_Goods_Platform_SRS_v0.1.md` (now v0.2); `SIMBBIZ_Monetization_Plan.md`; `04-capabilities/subscriptions-monetization.md` (superseded notice); `00-governance/traceability.md`
+- **Supersedes**: `04-capabilities/subscriptions-monetization.md` §2–§3 (tiers, buyer subscriptions, billing cycle, trials, payment methods, payment-failure suspension); SRS v0.1 §5.2 illustrative allowance and OD-003
+- **Traceability**: DEC-0002; DEC-0006; DEC-0035; DEC-0037; SRS BR-026–BR-032, FR-BILL-009–FR-BILL-020, FR-AN-011, OD-021–OD-030, CD-017, CD-018; FR-0218–FR-0230
+
+---
+
+### DEC-0065: Discovery Pipeline, Starting with Reels
+
+- **Date**: 2027-01-02
+- **Status**: Confirmed (the product owner's brief and answers below). **Proposed**: the implementation values marked below. **Built**: reels, then products and stores, then boosts (all 2027-01-02; boost governance in DEC-0066). **Resolved** 2027-01-02: no newer monetization document exists; `SIMBBIZ_Monetization_Plan.md` is the only one (product owner).
+- **Context**: Product owner, 2027-01-02 ("Reels & Discovery Pipeline"): reels were shown in one fixed order, so newer or older reels could not all get a fair chance. Every reel should have an equal discovery status and be shuffled; follows, likes and other activity on products, stores, posts and statuses should personalise the feed without blocking similar or unrelated content; the pipeline should also order products and stores, and know which products and stores are boosted and make them visible. Before the reels were changed, the API served them newest first, the same for everyone.
+- **Decision** (answers of 2027-01-02):
+  1. **One engine, reels first.** `backend/src/platform/ranking/` orders the reels feed now; the Home rails, Explore's default order and the stores directory follow; boosts come last. Search keeps relevance ranking, and the explicit sorts (newest, price) stay.
+  2. **Fixed per visit.** The order is a shuffle fixed by a seed the web app makes once per visit (per tab, kept through reloads): the same order while scrolling, no repeats across pages, a new order on the next visit. Reels the signed-in person watched on an earlier visit go after every unseen reel.
+  3. **Equal chance by default.** Without signals (guests, new accounts) every reel has the same chance of every position.
+  4. **70% interests, 30% open discovery** for signed-in people with activity, as the platform setting `discovery.interest_share` (portal → Settings → Discovery).
+  5. **Products and stores** (answers of 2027-01-02, step 2): Home gets a "Picked for you" product rail near the top, and "Popular stores" becomes "Stores to discover", both in pipeline order; Trending, New arrivals and From stores you follow keep their own orders. Explore opens on a "For you" sort, first and the default, on both the Products and Stores tabs; the other sorts stay one tap away, and a text search keeps relevance order. Unlike reels, products a person already viewed are **not** moved back.
+  6. **Boosts** (built after products and stores; who manages them is refined by DEC-0066): the Super Admin switches a boost on in the portal for a product, store or post, with start and end dates; boosted items fill "Sponsored" slots, at most 1 in every 6 items, and carry the "Sponsored" label (BR-028). Mobile Money payment plugs in later (FR-BILL-011, FR-BILL-014).
+- **Proposed** (implementation values):
+  - **Signals and weights** (per store, from the person's own live activity; follows always, the rest within 180 days): follow 5; like, save, comment or review 2; WhatsApp contact click 3; product or store page view 1 (at most 5 per store); watched reel 0.5 (at most 6 per store); viewed status 0.5 (at most 6 per store; added 2027-01-02 for TODO-0145, Proposed); a store's total capped at 20. Interest in a store's category counts half. Interest items are ordered by weighted random sampling, so stronger interest tends to come earlier without a fixed position.
+  - **Watched** means two seconds on screen (`POST /api/v1/posts/{id}/view`). Only signed-in viewers get a watch history (`reel_views`); guests are not recorded across visits. Everyone's view is an analytics event, `USER_VIEWED_REEL`. A reel watched more than 30 days ago counts as unseen again. History is deleted with the account and after 90 days (`retention.reel_views_days`).
+  - **Store spread**: the same store is not shown twice in a row while another store still has reels left.
+  - **Tapped reel first**: `start` puts the reel the person tapped first; the pipeline fills in the rest.
+  - **Scale**: the 5,000 newest public reels are ordered per request.
+  - **Products** (`GET /api/v1/products?sort=for_you&seed=…`): the Explore filters (category, store, price, availability, attributes) choose the candidates first, then the pipeline orders the 5,000 newest of them; with `q` the request falls back to relevance. Interest uses the same store and category signals as reels.
+  - **Stores** (`GET /api/v1/stores?sort=for_you&seed=…`): only category interest lifts a store, so the directory leads with stores like the ones the person engages with rather than the stores they already follow (those have their own rail). The same 5,000 cap applies.
+- **Authority**: Product Owner (brief and answers, 2027-01-02); values under "Proposed" by the implementing agent, pending approval
+- **Affected Code**: `backend/src/platform/ranking/discovery-feed.ts`, `affinity.ts`; `backend/db/migrations/0029_discovery_reels.*.sql`; `backend/src/modules/posts/` (controller, repository, routes, index); `backend/src/platform/events.ts`; `backend/src/platform/jobs/retention.ts`; `backend/src/modules/administration/administration.controller.ts`, `administration.repository.ts`; `backend/src/platform/http/openapi.ts`; `backend/src/modules/discovery/` (controller, repository, index); `frontend/src/features/api.ts`; `frontend/src/features/discovery/ReelsPage.tsx`, `ExplorePage.tsx`, `HomePage.tsx`; tests `backend/test/discovery-feed.test.mjs`, `posts.test.mjs`, `discovery.test.mjs`
+- **Supersedes**: the newest-first reels order, and newest first as Explore's default product order and the store directory's default (neither recorded as a decision). DEC-0025 is not replaced: its signals still order Trending and the Popular sorts.
+- **Traceability**: SRS FR-DISC-010, FR-DISC-013–FR-DISC-016, FR-BILL-011, BR-028; DEC-0024; DEC-0030; DEC-0062; DEC-0066; FR-0231–FR-0234
+
+---
+
+### DEC-0066: Boost Governance: Staff Manage Granted Boosts, Paid Boosts Are Locked
+
+- **Date**: 2027-01-02
+- **Status**: Confirmed (the product owner's rule and answers below). **Proposed**: the implementation values marked below. **Built** 2027-01-02, with migration `0030_boosts` applied to the test and development databases.
+- **Context**: Product owner, 2027-01-02, while step 3 of the discovery pipeline (DEC-0065) was planned: "Staffs can regulate the boosts you switch, but can't alter a vendor's boost that has already been subscribed to." The same day the product owner confirmed that `SIMBBIZ_Monetization_Plan.md` is the only monetization document. The plan prices boosts as add-ons vendors buy (3 days for 500, 7 days for 1,000; FR-BILL-011). Payment is not built, so for now every boost is switched on by staff.
+- **Decision** (answers of 2027-01-02):
+  1. **Who**: Admin and Super Admin, the two roles with admin-portal access, manage boosts (permission `boosts.manage`). This replaces DEC-0065's "the Super Admin switches a boost on". Every change is written to the audit log (`boost.granted`, `boost.changed`, `boost.ended`).
+  2. **Granted boosts** (switched on by staff): staff may switch one on for a public product, store or reel, change its dates, and end it early or cancel it before it starts.
+  3. **Paid boosts are locked**: staff can see a boost a vendor paid for, but can never change its dates or end it (the API answers 409 `BOOST_LOCKED`, for the Super Admin too).
+  4. **Hidden with the item**: when a boosted product, post or store is hidden or removed (by moderation, the vendor or account deletion), the Sponsored slot skips it while it is hidden. Its end date does not move, and the portal marks it "Item hidden: not shown". Refunds, if any, are handled outside the app.
+  5. **Reels only for posts**: only posts placed in Reels can be boosted. They take the Sponsored slots of the Reels feed and the Home reels row.
+- **Proposed** (implementation values):
+  - **Slots**: boosted items leave the organic order and fill slots 6, 12, 18, … of each pipeline feed (Reels, Home "Picked for you" and "Stores to discover", Explore "For you"). Boosted items share these slots in a shuffle fixed per visit; reels the person already watched come last. With more boosts than slots, the rest follow the last organic item, still labelled. A boosted reel someone tapped plays first, labelled. The gap is the portal setting `discovery.sponsored_every` (6 to 50; default 6, which is DEC-0065's "at most 1 in every 6").
+  - **Label** (**Superseded** by DEC-0068: the label now shows everywhere the item appears while its boost is live): an item carries "Sponsored" (`sponsored: true`) in the pipeline feeds. Search, Trending, New arrivals, the explicit sorts and detail pages are unchanged. FR-BILL-011 (Proposed) says "carry the label everywhere they appear". This reading keeps the label to the places the boost changes; labelling elsewhere too is an Open choice.
+  - **Rules for granted boosts**: at most 90 days long; cannot start in the past (5 minutes' grace); one boost at a time per item, so periods may not overlap, whatever the source; once live only the end can change; only public items can be boosted.
+  - **Storage**: table `boosts` (`source` is `granted` or `purchased`; an early end sets `ended_at`). Payment will create `purchased` rows (FR-BILL-011, FR-BILL-014).
+- **Authority**: Product Owner (rule and answers, 2027-01-02); values under "Proposed" by the implementing agent, pending approval
+- **Affected Code**: `backend/db/migrations/0030_boosts.*.sql`; `backend/src/modules/promotion/` (new: controller, repository, routes, index); `backend/src/platform/ranking/boosts.ts`, `discovery-feed.ts` (`rankFeedWithSponsored`), `feed-visit.ts` (`createFeedSignals`); `backend/src/platform/authz/permissions.ts`; `backend/src/modules/discovery/`, `posts/` (controllers, index); `backend/src/modules/administration/administration.controller.ts` (setting); `backend/src/api/v1/router.ts`; `backend/src/platform/http/openapi.ts`; `admin/src/pages/BoostsPage.tsx`, `lib/endpoints.ts`, `lib/session.ts`, `shell/Shell.tsx`, `App.tsx`, `styles.css`; `frontend/src/features/types.ts`, `discovery/ReelsPage.tsx`, `HomePage.tsx`, `StoreCard.tsx`, `StoreFollowTile.tsx`, `styles/app.css`; tests `backend/test/promotion.test.mjs`, `discovery-feed.test.mjs`
+- **Supersedes**: DEC-0065 decision 6, in part: "the Super Admin switches a boost on" becomes Admin and Super Admin.
+- **Traceability**: SRS FR-DISC-016, FR-DISC-017, FR-BILL-011, BR-027, BR-028; DEC-0026; DEC-0040; DEC-0065; FR-0234, FR-0235
+
+---
+
+### DEC-0067: 30-Day Trial, Paid Store Plans and Fapshi Payments
+
+- **Date**: 2027-01-02
+- **Status**: Confirmed (the product owner's brief and answers below). **Proposed**: the implementation values marked below. **Supersedes**, in part, the free Starter plan of the Monetization Plan (see "Supersedes").
+- **Context**: Product owner, 2027-01-02 ("Trial Period logic setup and store configuration"): until now anyone who became a vendor got a free store with no product limit, "just for testing". The brief asks for a 30-day free trial with up to 50 products. After the trial the vendor must choose a paid plan. The store's content is not deleted but hidden from the public until they pay. Vendors can upgrade during the trial. The terms must be clear. Existing vendors count their trial from when their account was created. New vendors must see clear screens at every step, and a vendor whose store was deleted goes back to onboarding. Payments go through Fapshi (Cameroon Mobile Money; settings in `backend/.env`). The answers of the same day:
+  1. **After the trial the store is hidden until the vendor pays.** No free plan after the trial. This follows the brief, not the plan's free Starter tier.
+  2. **Fapshi sandbox keys will be added by the product owner.** Build and test against the sandbox (and a fake Fapshi server in automated tests). Switch to live later. `FAPSHI_BASE_URL` currently points at live.
+  3. **Scope** also includes the weekly payment option, extra product spaces, vendor-bought boosts and reel limits per plan.
+  4. **One plan per vendor**: one trial and one plan cover all the vendor's stores; product spaces are counted across them.
+- **Decision**:
+  1. **Trial**: every vendor gets one 30-day trial with ~~50~~ 10 product spaces (**Superseded** by DEC-0068: the Monetization Plan's Starter value), once per vendor. It starts when the vendor account is created. Existing vendors' trials are counted from their vendor account's creation date (`vendors.created_at`; the user account's date is the alternative reading). Deleting a store and opening a new one does not restart the trial.
+  2. **Paid plans**: Growth and Business, at the Monetization Plan's values (Proposed to test, BR-032): Growth 3,000 a month or 799 a week, 40 product spaces, reels up to 2 minutes, 30 a month; Business 7,000 a month or 1,799 a week, 150 product spaces, reels up to 3 minutes, 60 a month. Monthly and weekly are shown side by side with "Pay monthly and save" (FR-BILL-013).
+  3. **Lapse**: when no trial or paid period covers now, all the vendor's stores, products, posts and reels leave every public surface. Nothing is deleted, and the vendor can still sign in to Studio and pay. Paying shows everything again.
+  4. **Allowance**: products above the current allowance (plan spaces plus extra spaces) are paused, not deleted (FR-BILL-015, BR-030), and return when the allowance allows. A vendor cannot add products beyond the allowance.
+  5. **Add-ons**: extra product spaces at 200 FCFA each (FR-BILL-010); boosts at 500 for 3 days and 1,000 for 7 days (FR-BILL-011). A boost bought by the vendor is a `purchased` boost, locked to staff (DEC-0066).
+  6. **Reel limits per plan** (FR-BILL-016).
+  7. **Payments**: Fapshi hosted checkout (`/initiate-pay`), MTN Mobile Money and Orange Money. A payment counts only after the server confirms it with Fapshi (`/payment-status`), from the webhook, the return page or the reconciliation job. Fapshi does not retry webhooks. Vendor payments are kept apart from any buyer transaction (FR-BILL-005); buyers still pay nothing in the app (BR-013).
+- **Proposed** (implementation values):
+  - **Trial reel limits**: 30 seconds and 8 reels a month (the Starter values).
+  - **Periods**: a month is 30 days, a week 7 days; extra spaces last 30 days from purchase and need an active paid plan.
+  - **Upgrading during the trial**: the paid period starts at once, and the trial days left are added at its end, so upgrading early never costs trial days.
+  - **Moving to a higher plan mid-period**: starts at once; the unused value of the current period becomes extra days of the new plan. Renewing the same plan, or choosing a lower one, starts when the current period ends.
+  - **Which products pause**: the most recently published first; the vendor can unpublish others to swap. On a higher allowance, paused products return oldest first.
+  - **Reels per month**: counted per calendar month, Cameroon time (Africa/Douala).
+  - **Safety**: the server refuses Fapshi's live service unless `FAPSHI_ALLOW_LIVE=true`. The keys are read from `FAPSHI_API_USER` and `FAPSHI_API_KEY`, or from `API_USER` and `API_SECRET` as stored today.
+  - **Live payments (Confirmed, product owner 2027-01-02)**: testing is done against Fapshi's live service, not the sandbox, so the flow is proven on the service used in production. `FAPSHI_ALLOW_LIVE=true` is set in the development environment; every checkout there is a real charge.
+  - **Reminders**: in-app notifications 7, 3 and 1 days before a trial or paid period ends, and when it lapses. Reminder emails wait for approval of live Brevo sends.
+  - **Terms**: the plain-language store-plan terms at `/terms/store-plans` are a draft for the product owner (and legal review) to approve.
+  - **Superseded setting**: `catalogue.free_listing_limit` is no longer used; the allowance comes from the plan. It is removed from the portal's settings page; the stored value is kept.
+  - **Added while building (2027-01-02)**, all Proposed:
+    - Product spaces count every kept product (drafts too) when adding; only published products count for pausing. A paused product cannot be published directly (409 PRODUCT_PAUSED); editing one sends it to review like a published one; it can be archived.
+    - Reels count per calendar month including deleted ones, so deleting and re-posting does not free a slot. A community post can still be shared when reels are used up.
+    - A lapsed vendor cannot add products, posts or statuses; editing existing ones stays open.
+    - Boosts can be bought on the trial or a paid plan (not when lapsed), only for the vendor's own public items. A boost bought for an item that already has one starts when that one ends.
+    - At most 6 checkouts per vendor in 10 minutes (and 30 a minute per address). Payments that stay open more than 25 hours are marked expired. A reported success for less than the price, or for another payment, is never applied and is audited (`billing.payment_mismatch`).
+    - The webhook secret (`FAPSHI_WEBHOOK_SECRET`) is checked when set; without it the webhook is only a hint, because every status is asked from Fapshi again.
+    - Unsafe or incomplete Fapshi settings turn payments off (503 PAYMENTS_UNAVAILABLE, logged at start) instead of stopping the API.
+    - Store-plan terms draft: no refunds once a period, space or boost has started, except where the law requires or SiMBBiZ charged in error; a store suspended for breaking the rules does not get plan time back.
+    - Plan changes by the Super Admin apply at once (products pause or return); prices apply to new payments only.
+- **Supersedes**: the Monetization Plan's free Starter tier (MP §Plans) and SRS FR-BILL-009's "a new vendor starts on Starter without paying": after the trial there is no free plan. FR-BILL-002 (free pilot entitlement) is replaced by the trial. DEC-0006 and CD-010 ("value-first": free to start) are narrowed to a 30-day free start. OD-027 (payment provider) is resolved: Fapshi.
+- **Authority**: Product Owner (brief and answers, 2027-01-02); values under "Proposed" by the implementing agent, pending approval
+- **Affected Code**: `backend/db/migrations/0031_store_plans.{up,down}.sql` (plans seed, `billing_payments`, `vendor_plan_periods`, `vendor_extra_spaces`, trial trigger and backfill, product status `paused`, permissions `billing.view` / `billing.manage`); `backend/src/platform/payments/fapshi.ts` (client, live guard); `backend/src/platform/config/config.ts` (Fapshi settings); `backend/src/platform/billing/{plans,entitlement,visibility,allowance}.ts`; `backend/src/modules/billing/` (rules, repository, service, controller, routes, jobs); public gates in the contact, discovery, posts, promotion, social and vendor repositories; catalogue (plan allowance, PLAN_REQUIRED, PRODUCT_PAUSED), posts (PLAN_REQUIRED, REEL_LIMIT_REACHED, REEL_TOO_LONG); `backend/src/server.ts` and `application.ts` (job, `/api/cron/billing`); `backend/src/platform/http/openapi.ts`; `backend/test/billing.test.mjs`. Web app: `frontend/src/features/billing/` (plan page, return page, banner, terms page, illustrations), `features/vendor/VendorPages.tsx` (trial steps, new main store), `StudioLayout.tsx`, `app/App.tsx`, `styles/plans.css`. Admin portal: `admin/src/pages/BillingPage.tsx` (Plans & payments).
+- **Traceability**: SRS §5.1, §5.2, §7.10 (FR-BILL-001–FR-BILL-005, FR-BILL-009–FR-BILL-016), BR-030, BR-032, OD-026, OD-027, OD-030; DEC-0006; DEC-0064; DEC-0066; FR-0236 onwards
+
+---
+
+### DEC-0068: Trial Gives 10 Product Spaces; "Sponsored" Label Everywhere
+
+- **Date**: 2027-01-02
+- **Status**: Confirmed
+- **Context**: Product owner, 2027-01-02, after DEC-0067 was built: "like I made mention, the other docs should be superseeded by the Monetization plan document. the trials gives 10 products and not 50 as stipulated in the Monetization document." And: "the sponsored label should indeed follow what the SRS says." The 50 came from the trial brief (DEC-0067 context); the Monetization Plan, the leading document (DEC-0064), gives 10 product spaces at the free level (MP §Plans, Starter). SRS FR-BILL-011 says boosted items "carry the label everywhere they appear"; DEC-0066 had kept the label to the pipeline feeds and left the wider reading Open (ODP-0013).
+- **Decision**:
+  1. **The free trial gives 10 product spaces**, the Monetization Plan's Starter value. The trial's reel limits stay the Starter ones (30 seconds, 8 a month). The trial stays 30 days, then a paid plan is needed (DEC-0067, unchanged).
+  2. **A boosted product, store or post is labelled "Sponsored" wherever it appears while its boost is live**: the pipeline feeds, the other sorts, search, Trending and New arrivals, a store's product and post lists, product, store and post pages, and a person's Saved and Following lists. Boosted items still fill the Sponsored slots of the pipeline feeds (DEC-0066); elsewhere they keep their normal order.
+  3. **No free plan after the trial** (product owner, asked again 2027-01-02: "yes. the store should stay hidden until vendor subscribes after trial period ends. update the Monetization plan (markdown only)"). This confirms DEC-0067 decision 3 over the plan's free Starter tier. `SIMBBIZ_Monetization_Plan.md` is updated to match (Starter becomes a 30-day free trial with 10 product spaces; lapse hides the store); the PDF is not changed.
+- **Supersedes**: DEC-0067 decision 1 ("50 product spaces"); DEC-0066 "Label" (pipeline feeds only). Resolves ODP-0013.
+- **Rationale**: The Monetization Plan prevails over the other documents (DEC-0064); the SRS wording on the label is the approved one.
+- **Authority**: Product Owner (2027-01-02)
+- **Affected Documents**: `SIMBBIZ_Monetization_Plan.md` (Summary, Plans, Weekly payment option, scenario note).
+- **Affected Code**: `backend/db/migrations/0032_trial_ten_products.{up,down}.sql`; `backend/src/platform/ranking/boosts.ts` (`liveBoostsAmong`, `labelSponsored`), `feed-visit.ts`; discovery, posts, vendor and social controllers and repositories; `frontend/src/features/billing/` (trial defaults, artwork), `features/vendor/VendorPages.tsx`, `features/catalogue/ProductPage.tsx`, `StorePage.tsx`, `components.tsx`, `features/social/PostCard.tsx`, `features/discovery/SavedPage.tsx`, `features/auth/AccountPage.tsx`, `features/types.ts`, `styles/app.css`; tests `backend/test/promotion.test.mjs`, `billing.test.mjs`, `catalogue.test.mjs`, `migrations.integration.test.mjs`.
+- **Traceability**: MP §Plans; SRS FR-BILL-009, FR-BILL-011; DEC-0064; DEC-0066; DEC-0067; ODP-0013; FR-0250, FR-0251
+
+### DEC-0069: Google-Product (Material 3) Look for the Main Content
+
+- **Date**: 2027-01-02
+- **Status**: Confirmed (direction); the specific styles are Proposed
+- **Context**: Product owner, 2027-01-02, after the Plan & billing screens were restyled: "we want to update all the main section (excluding sidebar/navbar), for the entire frontend, to make use of Google-product vibes an aesthetics. I have come to realize that, this would be the our default way to role from now on. Due to it's proffesional nature, it would go well for our platform."
+- **Decision**:
+  1. **Default style.** The main content of every web-app screen, and the dialogs, sheets and menus over it, follow a Google-product (Material 3) look. It is the default for new screens too. The sidebar, top bar and bottom bar are not part of this decision and are unchanged.
+  2. **What the look is** (Proposed, as built): Google Sans at regular weight for headlines and medium (500) for titles, labels, buttons and emphasis, with no tight letter-spacing; the M3 shape scale (12 / 16 / 28 px) with pill buttons and chips; quiet sentence-case labels instead of upper-case eyebrows; tonal, neutral selection with a check mark on chips and segmented buttons; M3 dialogs (28 px corners, 24 px title, no dividers); tonal empty states.
+  3. **Existing decisions still apply.** Surfaces stay tonal with no outlines and fields stay filled (DEC-0044); only segmented buttons keep an outline, because it separates the choices. Purple stays on the one main action of a view (DEC-0026): the Home store tiles' Follow buttons become neutral, and empty-state icons lose their purple tint. The tile keeps FR-0202's primary-colour logo placeholder and bold name; moving those too is Open (ODP-0016).
+- **Rationale**: The product owner finds the look professional and a good fit for the platform.
+- **Authority**: Product Owner (2027-01-02)
+- **Affected Code**: `frontend/src/styles/material.css` (new, loaded last in `frontend/src/main.tsx`); `frontend/src/styles/plans.css` (onboarding list renamed `onboard-steps`); `frontend/src/features/vendor/VendorPages.tsx`, `ProductFormPage.tsx` (slug label); `frontend/src/features/billing/` (DEC-0067 screens, restyled first).
+- **Traceability**: NFR-0089; DEC-0026; DEC-0031; DEC-0044; FR-0202; FR-0203 (the portal's Material look); ODP-0016. Visual only: no requirement, rule or feature changes.
+
+### DEC-0070: Billing Analytics and Billing Audit Entries in the Admin Portal
+
+- **Date**: 2027-01-02
+- **Status**: Confirmed (direction); the metric definitions, charts and list of audited actions are Proposed
+- **Context**: Product owner, 2027-01-02, after the trial, plans and Fapshi payments were built (DEC-0067): "Add the billings card to the Analytics tab, so that it actually displays the revenue when stores are subscribed to, Ads-on, and many more billing operation that is being carried out on the platform. charts as well should be implemented for this module we have implented. Audit logs for the operations of this module should be displayed as well, so that it stays in sync with the overall platform. this operations are for the admin platform."
+- **Decision**:
+  1. **Billing on the Analytics page.** The portal's Analytics page gets a "Billing and revenue" section. It uses the same date range as the rest of the page and is shown only to staff who hold `billing.view` (Admin and Super Admin). Moderators and support staff do not see it. The API refuses them with 403.
+  2. **What it shows** (Proposed, as built):
+     - Revenue, plan revenue, add-on revenue and paying vendors, each compared with the previous period of the same length.
+     - Successful payments, the checkout success rate, plans bought, extra spaces sold, boosts sold and trials started.
+     - Three charts over time: revenue by what was bought (plans, extra spaces, boosts); checkouts by outcome (successful, waiting, expired, failed); paid plans bought by plan.
+     - Four breakdown lists: vendors by plan right now; revenue by plan and billing; revenue by payment method; boosts sold by kind and length.
+     - Running-now counts: extra spaces in use, paid and staff-granted boosts running, payments waiting for approval, and stores hidden because they have no trial or plan.
+     - The latest billing entries from the audit log, with a link to the audit log filtered to billing.
+  3. **Definitions** (Proposed):
+     - Revenue is the successful vendor-to-platform payments through Fapshi, in FCFA. A payment counts on the day Fapshi confirmed it (UTC). Shopper payments are never counted, because the platform takes none (DEC-0002, DEC-0067).
+     - Checkouts are the payments started in the period, grouped by what happened to them.
+     - Paying vendors are the distinct vendors with at least one successful payment in the period.
+     - Trials started are the trial periods that began in the period.
+  4. **Every billing operation is audited.** The audit log already recorded payments applied, amount mismatches, staff plan changes and price changes. These entries are added:
+     - a checkout started (by the vendor);
+     - a checkout that could not start;
+     - a payment that failed or expired (by the system, once per payment);
+     - a payment checked again with Fapshi by staff (with its status before and after);
+     - a trial or plan that ended and hid the store (by the system, once per end date).
+     Audit entries hold ids, amounts and plan details only, never an email or phone number.
+- **Rationale**: Staff need to see what the platform earns and how payments behave. The audit log stays the one record of every sensitive action (DEC-0067; SRS FR-BILL-004, FR-BILL-014: "auditable").
+- **Authority**: Product Owner (2027-01-02)
+- **Affected Code**:
+  - Backend: `backend/src/modules/billing/billing.analytics.ts` (new), `billing.controller.ts`, `billing.routes.ts`, `billing.repository.ts`, `billing.jobs.ts`, `index.ts`; `backend/src/platform/http/date-range.ts` (new, shared with administration); `backend/src/platform/http/openapi.ts`.
+  - Admin portal: `admin/src/pages/BillingAnalytics.tsx` (new), `AnalyticsPage.tsx`, `AuditPage.tsx` (`?action=` filter link), `audit-text.ts`; `admin/src/components/StatTile.tsx`, `charts.tsx`; `admin/src/lib/endpoints.ts`; `admin/src/styles.css`.
+- **Traceability**: FR-0252; FR-0253; DEC-0067; SRS FR-BILL-004, FR-BILL-014. Not covered: SRS FR-BILL-019 (the four-week weekly-payment test measures), see TODO-0161.
+
+### DEC-0071: Terms and Policies Written and Approved in the Admin Portal
+
+- **Date**: 2027-01-02
+- **Status**: Confirmed (direction); the version rules, text format and which documents may be shown as a draft are Proposed
+- **Context**: Product owner, 2027-01-02: "implement the terms and policy tab as well in the admin section, where staff (Admin/Super Admin) can CRUD the terms and policy to be displayed in the frontend . Currently, the store plan is in draft mode. once approved, the label should be removed from the frontend offically." The store plan terms (DEC-0067, FR-0246) were written in the web app's code and always showed a "Draft awaiting final approval" label.
+- **Decision**:
+  1. **A Terms & policies page in the admin portal.** Admin and Super Admin (new permission `legal.manage`) can:
+     - create documents;
+     - read them, with a preview and the version history;
+     - change them (title, summary, sections, web address, audience);
+     - take them off the web app, or delete them.
+     Every action is written to the audit log (`legal.*`).
+  2. **Approving removes the Draft label.** Saving keeps a draft; the web app goes on showing the approved version until the draft is approved. Approving ("Approve and publish") makes the draft the version the web app shows, with no Draft label, and records who approved it and when. The approver must have read the latest saved draft: if it was saved again meanwhile, the approval is refused.
+  3. **Versions are kept** (Proposed). Each document has numbered versions: at most one draft and one approved at a time. An approved version is never changed; a newer approval replaces it and it is kept as "replaced". A document that was ever approved cannot be deleted, only taken off the web app. A document never approved can be deleted.
+  4. **The store plan terms.**
+     - They move into the portal as version 1, still a draft (migration 0033).
+     - Vendors accept them at every checkout, so they stay on the web app with the Draft label until a version is approved. Their address `/terms/store-plans` is fixed, and they cannot be hidden or deleted.
+     - Checkout records the version shown: `v<n>` once approved, `v<n>-draft` before.
+     - Other documents appear on the web app only once approved.
+  5. **Web app** (Proposed, as built):
+     - `/legal` lists the approved documents (and the store plan terms).
+     - `/legal/<address>` shows one document, with a table of contents.
+     - Account → Help & about links to them.
+  6. **Text format** (Proposed).
+     - Plain text, no HTML: blank lines separate paragraphs, "- " starts a list item, and `**bold**` is allowed.
+     - `{{tokens}}` show live plan values (trial days and products, extra-space and boost prices), so the terms never disagree with what is charged.
+     - `{{plans_table}}` and `{{plan_highlights}}` insert the plan table and the short list of terms.
+- **Not decided**: whether approving should also need the Super Admin or the product owner. Approval is open to Admin and Super Admin as instructed. The wording of the store plan terms is still the DEC-0067 draft until someone approves it (TODO-0157).
+- **Authority**: Product Owner (2027-01-02)
+- **Affected Code**:
+  - Database: `backend/db/migrations/0033_legal_documents.*.sql` (tables `legal_documents` and `legal_document_versions`, permission `legal.manage`, the store plan terms seeded).
+  - Backend: `backend/src/modules/legal/` (new); `backend/src/platform/legal/terms.ts` (the terms version for billing); `backend/src/modules/billing/billing.controller.ts`, `billing.repository.ts`; `backend/src/platform/authz/permissions.ts`; `backend/src/api/v1/router.ts`; `backend/src/platform/http/openapi.ts`.
+  - Admin portal: `admin/src/pages/LegalPage.tsx`, `LegalEditorPage.tsx`, `legal-text.tsx`, `legal-tokens.ts` (new); `audit-text.ts`; `App.tsx`; `shell/Shell.tsx`; `lib/endpoints.ts`, `lib/session.ts`; `styles.css`.
+  - Web app: `frontend/src/features/legal/` (new); `frontend/src/features/billing/StorePlanTermsPage.tsx`; `frontend/src/app/App.tsx`; `frontend/src/features/auth/AccountPage.tsx`; `frontend/src/styles/plans.css`.
+- **Traceability**: FR-0254; FR-0255; DEC-0067 (FR-0246); SRS FR-BILL-004 ("auditable").
+
+---
+
+### DEC-0072: Media Public Without Review; a Store on a Paid Plan Belongs to Its Owner
+
+- **Date**: 2027-01-02
+- **Status**: Confirmed (direction, from the product owner's brief). **Proposed**: the implementation choices marked below. **Open**: the points under "Not decided"
+- **Context**: Product owner, 2027-01-02 (brief "SiMBBiZ fixes", task 6): "when any media (photo/video) is uploaded, a staff would have to approve of it before it is made public. That should change. User/Vendors should have the previledge to freely post, upload their media without it pending for review by the a staff. the staffs should only be able to review the product as a whole for all users under the 30 days trials. once your purchase/subscribe to a store space, you claim full ownership of your store. the staffs sees your store from their end, the can suspend the store, but can't close the store. only the super admin(s), under high security checks (MFAs) and rules in place(store no longer operational, deceased vendor e.t.c), can they close the store." Task 7 adds: "For Staffs, they have access to close a store which is not on active subscription. This access is given to Super Admins only."
+- **Decision**:
+  1. **Uploads are public at once.** Every confirmed upload is stored `approved`; `MEDIA_AUTO_APPROVE` is removed. Migration 0034 approves the files still waiting and makes `approved` the column default. This settles ODP-0012 (post-moderation).
+  2. **Staff review comes afterwards, and only for stores not on a paid plan.** Staff with `media.moderate` can take a file down (with a reason) or show it again. They cannot take down files of a store whose vendor is on a paid plan (`403 PAID_STORE_CONTENT`; bulk delete skips them). Report actions that hide or remove a product are refused the same way. Comments and reviews written by shoppers stay under moderation as before.
+  3. **Admins review stores.** `admin.stores_manage` is granted to Admin as well as Super Admin (migration 0034). Admins can list stores, approve or decline a store in its trial that is waiting for review, suspend any store for a set time, and reopen stores.
+  4. **Only a Super Admin closes a store** (`403 CLOSE_SUPER_ADMIN_ONLY` otherwise), and only a Super Admin bulk-deletes stores (`403 DELETE_SUPER_ADMIN_ONLY`). ~~Declining a store in its trial that never went live is still open to Admins.~~ Superseded by DEC-0073 item 6: declining is Super Admin only too.
+  5. **Closing a store on a paid plan** needs all three:
+     - one listed reason (`close_reason`): the store no longer operates, the owner has died, a court or authority ordered it, fraud or a serious breach, or the owner asked;
+     - a note of at least 10 characters, shown to the vendor;
+     - the Super Admin's current authenticator code (`mfa_code`), checked again at that moment and usable once.
+     Refusals are `CLOSE_REASON_REQUIRED`, `CLOSE_NOTE_REQUIRED`, `MFA_REQUIRED` and `INVALID_CODE`; a wrong code is audited (`store.close_refused`). The audit entry of the closure records the reason and the check. A paid store is never bulk-deleted.
+  6. **A paid plan skips store review.** When a payment starts a paid plan, the vendor's stores still waiting for review open; a store created while on a paid plan opens at once (audited with `by: system`, `reason: paid_plan`). Migration 0034 opens the waiting stores of vendors already paying (Proposed).
+  7. **Portal**:
+     - the Stores page shows each store's plan (Paid plan, Free trial, No plan) and offers Close only to Super Admins, with the reason, note and code fields for a paid store;
+     - the Media page (was "Media review") lists public files and the ones taken down, with Take down and Show again; files of paid stores carry a "Paid plan" chip and no Take down button;
+     - the "Media to review" count is gone from the menu and the Overview.
+- **Not decided** (Open, for the product owner):
+  - whether Moderators (not only Admins) should also review and suspend stores;
+  - ~~whether declining a trial store waiting for review should also be Super Admin only~~ (settled by DEC-0073: yes);
+  - whether a vendor whose paid plan ends goes back under staff review (as built: yes, the rules follow the plan state at the moment).
+- **Supersedes**: DEC-0034 item 4 (store administration for Super Admins only) and the pre-moderation rule of DEC-0037 item 6 / ODP-0012.
+- **Authority**: Product Owner (2027-01-02); items marked Proposed by the implementing agent, pending approval
+- **Affected Code**:
+  - Database: `backend/db/migrations/0034_store_ownership.*.sql`.
+  - Backend: `backend/src/platform/billing/ownership.ts`, `backend/src/platform/security/step-up.ts` (new); `backend/src/modules/vendor/vendor.controller.ts`, `index.ts`; `backend/src/modules/media/media.controller.ts`, `index.ts`, `media.routes.ts`, `README.md`; `backend/src/modules/administration/administration.controller.ts`, `index.ts`; `backend/src/modules/billing/billing.repository.ts`; `backend/src/platform/config/config.ts`; `backend/src/platform/http/openapi.ts`; `backend/.env.example`.
+  - Admin portal: `admin/src/pages/StoresPage.tsx`, `MediaPage.tsx`, `OverviewPage.tsx`; `admin/src/shell/Shell.tsx`; `admin/src/lib/endpoints.ts`.
+  - Tests: `backend/test/media.test.mjs`, `vendor.test.mjs`, `administration.test.mjs`.
+- **Traceability**: FR-0260; FR-0261; DEC-0034; DEC-0037; DEC-0067; ODP-0012.
+
+---
+
+### DEC-0073: Deleting a Store in Vendor Studio; Ending a Paid Plan
+
+- **Date**: 2027-01-02
+- **Status**: Confirmed (direction, from the product owner's brief). **Proposed**: the implementation choices marked below
+- **Context**: Product owner, 2027-01-02 (brief "SiMBBiZ fixes", task 7): "when a vendor deletes his/her store, it should take them back to the vendor unboarding screen where they would subscribe to a store plan to back in. if their 30 days trial is still valid, then they should be able to get a free store- maintaining the trials duration for free store on that account . if their store is on active subscription, they would have to unsubscribe first (from the billings and subscriptions) tab, before they can freely delete the store. For Staffs, they have access to close a store which is not on active subscription. This access is given to Super Admins only."
+- **Decision**:
+  1. **After deleting the main store, the vendor lands on the onboarding screen** (`/vendor/onboarding`) to open a store again. Deleting a sub-store still returns to the store list.
+  2. **The trial belongs to the vendor account, not to the store.** While the one 30-day trial runs, a new main store is free for the days left; the trial is never restarted (already true: one trial per vendor, DEC-0067).
+  3. **Without cover, a new store needs a plan first.** Creating any store while the trial and any plan have ended is refused (`409 PLAN_REQUIRED`). The onboarding screen then shows "Choose a plan" instead of the form. Proposed: this applies to sub-stores too, as a lapsed vendor cannot add products or posts either (DEC-0067).
+  4. **While a paid plan runs, the main store cannot be deleted** (`409 PLAN_ACTIVE`). The vendor ends the plan in Plan & billing first. Proposed: sub-stores can still be deleted, because the plan covers the vendor and is tied to the main store.
+  5. **Ending a plan** (`POST /vendor/billing/end-plan`, with `{ "confirm": true }`): the current paid period ends now and periods booked after it are cancelled. The stores are hidden at once; nothing is deleted. Per the store plan terms draft (no refunds once a period has started, DEC-0071), the days left are not refunded. It is audited (`billing.plan_cancelled`, with `refund: false`) and the vendor is notified at once; the lapse job does not announce it again. Proposed: no cooling-off or undo; the vendor can buy a plan again at any time.
+  6. **Only a Super Admin closes a store**, declining a store that waits for review included; Admins approve, suspend and reopen. This settles the DEC-0072 Open point on declining and replaces DEC-0072 item 4's "declining is open to Admins".
+  7. **Web app**: the delete section shows, for a main store on a paid plan, a note linking to "End your plan", and the dialog explains what happens next (free store during the trial, a plan first after it). Plan & billing has an "End your plan" card with a confirmation dialog, on a paid plan only.
+- **Supersedes**: DEC-0072 item 4, the sentence on Admins declining trial stores.
+- **Authority**: Product Owner (2027-01-02); items marked Proposed by the implementing agent, pending approval
+- **Affected Code**:
+  - Backend: `backend/src/modules/billing/billing.repository.ts`, `billing.controller.ts`, `billing.routes.ts`; `backend/src/modules/vendor/vendor.controller.ts`.
+  - Web app: `frontend/src/features/billing/PlanPage.tsx`, `billing-api.ts`; `frontend/src/features/vendor/StoreStateSection.tsx`, `StoreManagePage.tsx`, `VendorPages.tsx`; `frontend/src/styles/app.css`.
+  - Admin portal: `admin/src/pages/StoresPage.tsx`.
+  - Tests: `backend/test/billing.test.mjs`.
+- **Traceability**: FR-0262; FR-0263; DEC-0034; DEC-0067; DEC-0071; DEC-0072.
+
+---
+
+### DEC-0074: Deleted Products Leave Every Screen at Once
+
+- **Date**: 2027-01-02
+- **Status**: Confirmed (direction, from the product owner's brief). **Proposed**: the implementation choices below
+- **Context**: Product owner, 2027-01-02 (brief "SiMBBiZ fixes", task 8): "Products that has been deleted still persist on the frontend, only to display product not found when it is clicked. Ensure that the UI is clean properly so that deleted products do not display on the UI." Every public product query on the server already leaves out deleted and hidden products. The stale cards came from the web app: the **recently viewed** list on Home keeps copies of products on the device and never checked them again, and lists stay cached for a while after a vendor deletes or unpublishes a product.
+- **Decision**:
+  1. **Recently viewed is checked before it shows.** Home sends the ids to `GET /products?ids=` (at most 50, comma separated). The server answers with those still public, in the order asked. The call is not counted as a view or a search, is sent without the sign-in token, and the request log keeps only the route, so no viewing history is linked to the account (BR-022). Products that are gone leave the device list, and the others get their current name, price and photo. When the check fails (offline), the device list shows as before.
+  2. **A product that answers "not found" leaves every list.** When a product page gets a 404, the product leaves every cached list at once: feeds, collections, the store page, saved items and recently viewed. The lists then refresh.
+  3. **The Studio cleans up too.** When a vendor deletes or unpublishes a product, it leaves the lists at once. When a vendor deletes a store, the lists refresh.
+  4. Proposed, for task 9 (TODO-0172): notifications about a product that is gone keep their text but lose the link.
+- **Authority**: Product Owner (2027-01-02); items marked Proposed by the implementing agent, pending approval
+- **Affected Code**:
+  - Backend: `backend/src/modules/discovery/discovery.controller.ts` (`ids` on `GET /products`).
+  - Web app: `frontend/src/features/catalogue/product-cache.ts` (new), `ProductPage.tsx`; `frontend/src/features/discovery/recent.ts`, `HomePage.tsx`; `frontend/src/features/api.ts`; `frontend/src/features/vendor/ProductFormPage.tsx`, `StoreManagePage.tsx`.
+  - Tests: `backend/test/discovery.test.mjs`.
+- **Traceability**: FR-0264; BR-022; DEC-0014.
+
+---
+
+### DEC-0075: Notifications Upgrade: In-App and Email Channels, Select, Delete and Pages
+
+- **Date**: 2027-01-02
+- **Status**: Confirmed (direction, from the product owner's brief). **Proposed**: the implementation choices below. Switching notification emails on was **approved by the product owner on 2027-01-02** ("NOTIFICATION_EMAILS should be set to `true`"); it is on in development.
+- **Context**: Product owner, 2027-01-02 (brief "SiMBBiZ fixes", task 9): "users should be able to receive both in app and email messaging based on the various params for notifications. They can as well toggle either of them (in app/email notifications) on or off. Build the clean email templates then for the various notification params that the in-app notifications currently uses. Implement the click and hold action on a message to display a small pop screen with actions like: mark as read and delete. the select all check box should be implemented as well so that, all messages can be clicked and deleted at once. Implement pagination of 10 message row per pages". Until now notifications were in-app only, the page scrolled without end and offered only Mark all read, and settings had a single in-app switch per kind.
+- **Decision**:
+  1. **One catalogue of notification kinds** (`backend/src/platform/notification-types.ts`) groups every type the server sends: New products, Store posts, Replies, Likes, Comments, Reviews, New followers, Store status, Plan & billing, and Stores to review (staff). Settings, the page's tabs and the emails all read it. Each person sees only the groups that apply to them (store owners see store activity; staff see the review queue).
+  2. **Two channels, each switchable.** Preferences gain `email` (master switch) and `email_disabled_types` next to `in_app` and `disabled_types`. Profile > Notifications shows an In app and an Email switch for every group, plus the two master switches. Email starts **off** for the frequent, low-stakes kinds (new products and posts of followed stores, likes, new followers) and **on** for the rest, until the person chooses. Sign-in codes, password resets and other account security emails are not notifications and are always sent.
+  3. **Each notification records its channels** (migration `0035_notification_channels`): `in_app`, and `email_state` (`pending`, `sent`, `skipped`, `failed`). A notification wanted on neither channel is not stored. The page lists only `in_app` notifications.
+  4. **Emails.** A job sends pending notification emails every minute (on Vercel: `GET /api/cron/notification-emails` with the cron secret). Each email uses the common SiMBBiZ template: the notification's title and text, a button named for the kind ("Read the reply", "Read the review", "Open Plan & billing"…) and a footnote naming the setting that caused it and where to change it. Only notifications under 30 minutes old are emailed (no late bursts after downtime), at most 20 per person per day, only to active accounts with a verified email address, each at most once. The whole sender is behind `NOTIFICATION_EMAILS` (default off; production also needs `WEB_APP_URL`). Until it is on, settings say that emails aren't sent yet, and choices are kept.
+  5. **Notifications page.** Ten per page with Newer and Older; tabs All, Unread, From stores, Activity and Account are filtered by the server. Every row has a checkbox. The select-all box chooses the page, and from there "Select all N notifications" chooses every one (All tab). Chosen notifications can be marked read or unread, or deleted. Deleting more than one asks first. Deleting is permanent.
+  6. **Press and hold** a row for half a second (or right-click it, or use its ⋮ button with a mouse or keyboard) to open a small menu beside the finger: Mark as read / Mark as unread, Select, Delete. Moving the finger, as in a scroll, cancels the hold. The menu closes with Escape, a tap elsewhere or a scroll, and respects reduced motion.
+  7. **A notification about a product or store that is gone** (DEC-0074 item 4) keeps its text, loses its link (`link_gone: true`) and shows "No longer available".
+- **Authority**: Product Owner (2027-01-02); items marked Proposed by the implementing agent, pending approval
+- **Affected Code**:
+  - Backend: `backend/src/platform/notification-types.ts` (new), `backend/src/platform/notifications.ts`, `backend/src/platform/messaging/notification-email.ts` (new), `backend/src/platform/jobs/notification-emails.ts` (new), `backend/src/platform/config/config.ts`, `backend/src/server.ts`, `backend/src/application.ts`; `backend/src/modules/analytics/notifications.controller.ts`, `notifications.repository.ts`, `analytics.routes.ts`, `index.ts`; `backend/src/modules/social/social.repository.ts`; `backend/src/api/v1/openapi.ts`; `backend/db/migrations/0035_notification_channels.up.sql` / `.down.sql`.
+  - Web app: `frontend/src/features/discovery/NotificationsPage.tsx`, `notification-helpers.ts` (new); `frontend/src/features/auth/AccountPage.tsx`; `frontend/src/features/api.ts`, `types.ts`; `frontend/src/styles/app.css`.
+  - Tests: `backend/test/notifications.test.mjs` (new).
+- **Traceability**: FR-0265; FR-0266; FR-0267; DEC-0057; DEC-0074.
+
+---
+
+### DEC-0076: Profile Settings Column Stays in Place; Profile Badges
+
+- **Date**: 2027-01-02
+- **Status**: Confirmed (direction, from the product owner's brief). **Proposed**: the badge list, thresholds and look below. **Open**: whether badges also show on public profiles and store pages
+- **Context**: Product owner, 2027-01-02 (brief "SiMBBiZ fixes", task 10): "keep the section to view a setting fixed for desktop mode, so that scrolling won't move it upwards. Also, we want to place cool badges on the user's profile section, inside the profile tab. the badges should refer the user's state/role, archievement and more in the SiMBBiZ platform. Proffesional Badges and Labels (google-like)." On desktop the settings column (profile card and menu) was taller than the screen, so it scrolled away with the page.
+- **Decision**:
+  1. **The settings column stays in place on desktop** (960 px and wider): it sticks under the top bar, is never taller than the screen, and scrolls inside itself when it is longer. Phones keep the one-column layout.
+  2. **Badges under the name on the Profile card**: up to six, then "+N more" or "All badges". The dialog lists every badge earned and the next ones to earn with a progress bar. **Look (revised 2027-01-02** after the product owner found the first tonal chips "too childish and less professional" and asked for "high-end badge icons"): each badge is a crafted emblem, an SVG plate in a metal or enamel finish with a bevelled rim, a soft highlight and a solid glyph. Roles are shields (onyx with a champagne rim; slate for Member), account and store states are hexagons (emerald for vendor checks, teal for email and phone, sapphire for the free trial, gold for a paid plan), achievements are medals in bronze, silver and gold for Level I, II and III. On the card the emblem sits in a quiet outlined pill with the label in the theme's text colour; the dialog shows large emblems; badges still to earn show a muted emblem. The finishes are fixed colours, like a real medal, so they look the same on every theme; purple stays for the one main action.
+  3. **Kinds of badge**, worked out by the server from real data (`GET /users/me/badges`):
+     - Role: Super Admin / Admin / Moderator / Support (staff), Store owner (active vendor with an active store), Vendor, or Member.
+     - State: Certified vendor or Verified vendor (from the vendor checks), Free trial or "<Plan> plan" (current period), Email verified, Phone verified.
+     - Achievements with up to three levels (Bronze, Silver, Gold): years on SiMBBiZ (1, 2, 5), reviews written (1, 5, 25), comments (5, 25, 100), stores followed (5, 25), items saved (10, 50); for vendors, products published (1, 10, 50), posts (1, 25), followers of their stores (10, 100, 1,000), and Top rated (store reviews average 4.5 or more over at least 5 reviews).
+  4. **Only good news is a badge.** A lapsed plan, a suspended store or a pending application never shows as one.
+  5. **Only the person sees their badges** for now; the endpoint returns the caller's own badges only.
+  6. **The same emblems on the Notifications page** (DEC-0075): each row shows a rounded enamel tile with the glyph of the kind of news, in one finish per kind: sapphire for store news and new followers, ruby for likes, teal for comments and replies, gold for reviews, emerald for approvals and billing, amber for a suspended or closed store, onyx for other account news. Read rows show it slightly quieter. This replaced the plain coloured circles (product owner, 2027-01-02).
+- **Authority**: Product Owner (2027-01-02); items marked Proposed by the implementing agent, pending approval
+- **Affected Code**:
+  - Backend: `backend/src/modules/analytics/badges.ts` (new), `analytics.routes.ts`, `index.ts`; `backend/src/platform/http/openapi.ts`.
+  - Web app: `frontend/src/components/Emblem.tsx` (new), `frontend/src/features/auth/ProfileBadges.tsx` (new), `AccountPage.tsx`; `frontend/src/features/discovery/NotificationsPage.tsx`, `notification-helpers.ts`; `frontend/src/features/api.ts`, `types.ts`; `frontend/src/styles/app.css`.
+  - Tests: `backend/test/badges.test.mjs` (new).
+- **Traceability**: FR-0268; FR-0269; DEC-0069.
+
+---
+
+### DEC-0077: Google Sign-In Removed to Be Rebuilt; Split Sign-In and Sign-Up Screens
+
+- **Date**: 2027-01-02
+- **Status**: Confirmed (direction, from the product owner's brief). **Proposed**: the captions, motion and layout details below. Supersedes the implementation of DEC-0043 (its product rules stay on record for the rebuild)
+- **Context**: Product owner, 2027-01-02 (brief "SiMBBiZ fixes", task 1): "Completely remove the google signin/signup module, keeping the Button on the screen still displayed but inactive. We would build the module back at fresh to avoid further issues ahead. For the auth screens (signin and sign up), the current design is good, but we want more contents on the screens. splitting the screens in to 2: left(60%, which would contain a professional caption and description about the SiMBBiZ platform) and right (40%, contains the actual fields for sign in and sign up respectively). the screen should be dynamic and maintain its glow it currently portrays. the captions in the left side should be dynamic in such a way that, the captions them delves changes smoothly - like a google-based product."
+- **Decision**:
+  1. **Google sign-in and sign-up are removed** from the web app and the API: the `/auth/google*` routes, the Firebase token check, the second-device confirmation page (`/auth/google/confirm`), the Firebase settings (`FIREBASE_SERVICE_ACCOUNT_PATH`, `FIREBASE_SERVICE_ACCOUNT_JSON`, `VITE_FIREBASE_*`) and the `firebase` / `firebase-admin` packages.
+  2. **Data is kept.** The `auth_identities` and `google_signup_challenges` tables (migration 0024), links already made, and past sign-in records with method `google` stay, so the rebuild can pick them up. People who only ever used Google have no password: they use "Forgot password?" to set one.
+  3. **The Google button stays on the sign-in and sign-up screens, switched off**, with the note "Google sign-in is coming back soon. Use your email for now."
+  4. **Split screens.** From 1024 px wide, sign-in and sign-up are split 60 / 40. The left side has the SiMBBiZ wordmark, captions that change every 4 seconds (Discover, Connect, Sell, Watch, Trust), each with a title, a highlighted phrase and a description, and under them **a stage that plays the scene for the caption on screen**, so words and picture change together (product owner, 2027-01-02: "the visual displays should relate to the displaying/rotating captions per 4 seconds, so that it stays in sync"). The scenes are drawn SiMBBiZ screens: Discover (a search that types itself, nearby products with distances, a map where store pins drop), Connect (a question to a store, the seller typing, the reply, then WhatsApp and Call buttons), Sell (store setup steps ticking off under "Free trial · 30 days", a products meter at 7 / 10, store views with a line that draws itself), Watch (a reel that plays and gets a like, posts from nearby stores) and Trust (a 4.8 rating whose stars fill, the spread of ratings, a review card). Names and numbers in the scenes are illustrations. The three feature cards shown earlier the same day were removed at the product owner's request. The right side has the form. **Below 1024 px the screens are exactly the single-column layout from before the split** (product owner, 2027-01-02): no showcase. The earlier progress bars, pause button and short phone showcase were removed at the product owner's request the same day.
+  5. **Motion.** The glow stays: soft light in the primary colour drifts slowly behind the captions. Captions "fade through" as in Google's Material motion: the old one fades out, then the new one fades in and rises. The change is quick: out in 120 ms, in over about 300 ms. Hovering or focusing the panel holds the caption. Each scene fades in as the caption changes and builds up in the order the caption reads, with Material emphasized easing; cards then drift slightly. Hovering or focusing holds the scene with its caption. With reduced motion the glow and the scenes stay still (shown complete), and captions and scenes only cross-fade.
+  6. **Only true statements.** Captions describe what SiMBBiZ does today: discovery, contact with sellers directly, a 30-day trial with 10 product spaces, reels and posts, and reviews. They mention no checkout, delivery or payments between buyers and sellers.
+- **Authority**: Product Owner (2027-01-02); items marked Proposed by the implementing agent, pending approval
+- **Affected Code**:
+  - Backend: removed `backend/src/modules/identity/google-auth.controller.ts`, `google.repository.ts`, `backend/src/platform/firebase/google-verifier.ts`, `backend/test/google-auth.test.mjs`, `google-firebase.test.mjs`, `firebase-service-account.test.mjs`; changed `backend/src/modules/identity/index.ts`, `identity.routes.ts`, `backend/src/application.ts`, `backend/src/platform/config/config.ts`, `backend/src/platform/http/openapi.ts`, `backend/package.json`.
+  - Web app: removed `frontend/src/app/google.ts`, `frontend/src/features/auth/GoogleAuth.tsx`, `GoogleConfirmPage.tsx`, `useGoogleSignInReady.ts`; new `frontend/src/features/auth/AuthShowcase.tsx`, `AuthScenes.tsx`; changed `AuthScreen.tsx`, `AuthPages.tsx`, `frontend/src/app/App.tsx`, `frontend/src/env.d.ts`, `frontend/src/styles/app.css`, `frontend/package.json`, `package-lock.json`.
+- **Traceability**: FR-0270; FR-0271; supersedes the implementation of FR-0200 and FR-0201 (DEC-0043).
+
+---
+
+### DEC-0078: Google Sign-In and Sign-Up Rebuilt on Firebase, without the Second-Device Check
+
+- **Date**: 2027-01-02
+- **Status**: Confirmed (rebuild on Firebase; second-device check dropped; product owner's answers of 2027-01-02). Supersedes DEC-0043 item 3 and DEC-0077 items 1 and 3 (the module and the button are live again). **Proposed**: the implementation choices marked below.
+- **Context**: Product owner, 2027-01-02: "Let's wrap up finally for today with the fresh google sign in/sign up workflow." Asked which way to rebuild, the product owner chose **Firebase, rebuilt clean** (over Google Identity Services) and **to drop the second-device check** ("Google already proves the email is owned"). The earlier module had failed with `auth/popup-blocked`, `auth/unauthorized-domain` and `auth/internal-error` from the Firebase popup.
+- **Decision**:
+  1. **Sign in or sign up with Google** on the web app through Firebase Authentication in a popup (DEC-0043 rules kept): a linked Google account signs in; a Google account whose verified email matches an existing account is linked to it and signs in, keeping everything it has; an unknown Google account trying to sign in is told "No SiMBBiZ account uses this Google account yet" with a **Sign up with Google** link; sign-up creates the account.
+  2. **No second-device check.** Sign-up with Google creates the account at once (email counted as verified, name and language from Google, no password until the owner sets one) and sends the usual welcome email.
+  3. **One endpoint**, `POST /api/v1/auth/google {id_token, intent, locale}`: 200 signed in (`linked`, `created`, `password_removed`), 201 account created, 404 `ACCOUNT_NOT_FOUND`, 409 `GOOGLE_ACCOUNT_CONFLICT`, 403 for accounts awaiting activation or not active, 503 `GOOGLE_UNAVAILABLE` when the server has no Firebase project. The SiMBBiZ session is the only session kept; the browser signs Firebase out straight away.
+- **Proposed**:
+  - **Token check without the Admin SDK**: the API verifies the Firebase ID token with Google's published signing keys (RS256 signature, issuer and audience of the Firebase project, expiry, fetched once and cached) and then requires the Google provider, a verified email and a sign-in within the last 5 minutes. `firebase-admin` and the service-account key are no longer needed; revocation is not checked (the token is used once, within 5 minutes). Setting: `FIREBASE_PROJECT_ID`; in development it falls back to the project id in `backend/firebase-admin/firebaseConfig.json`.
+  - **Popup reliability**: the sign-in and sign-up screens load Firebase and start its popup helper when they open (in-memory persistence), so a click only opens Google's window and browsers don't block it. The button shows "Getting Google ready…" until then. Plain messages for a blocked popup, an address not authorised in Firebase (naming the host), no connection and a wrong setup; closing the window is not an error.
+  - **Linking safeguards (from DEC-0043)**: if the matching account's email was never verified, its password is removed and every session ends, because whoever set it may not own the address; a notice says so after sign-in. Accounts awaiting activation and accounts already linked to a different Google account are refused.
+  - A short notice after Google: "Welcome to SiMBBiZ! Your account is ready.", or that the Google account is now linked.
+- **Operations**: Google must be enabled as a sign-in provider in the Firebase console, and every address that serves the web app (localhost, the ngrok tunnel in use, production) must be listed under Authorized domains; `127.0.0.1` is a different address from `localhost`. Production needs `FIREBASE_PROJECT_ID` on the API and the `VITE_FIREBASE_*` values on the web app.
+- **Authority**: Product Owner (request and answers, 2027-01-02); Proposed items by the implementing agent, pending approval
+- **Affected Code**:
+  - Backend: new `backend/src/platform/firebase/google-id-token.ts`, `backend/src/modules/identity/google-auth.controller.ts`, `google.repository.ts`; changed `identity/index.ts`, `identity.routes.ts`, `backend/src/application.ts`, `backend/src/platform/config/config.ts`, `backend/src/platform/http/openapi.ts`, `backend/.env.example`. Tables from migration 0024 reused (`auth_identities`); `google_signup_challenges` is no longer used.
+  - Web app: new `frontend/src/app/google.ts`, `frontend/src/features/auth/GoogleAuth.tsx`; changed `AuthScreen.tsx`, `AuthPages.tsx`, `frontend/src/env.d.ts`, `frontend/src/styles/app.css`, `frontend/.env.example`, `frontend/package.json` (`firebase` again), `package-lock.json`.
+  - Tests: new `backend/test/google-auth.test.mjs` (tokens signed with a test key, checked by the real verifier).
+- **Traceability**: FR-0272; FR-0200 and FR-0201 (DEC-0043); FR-0270 (DEC-0077).
+
+---
+
 ## Decision Index
 
 | Decision ID | Title | Status | Date |
@@ -1146,7 +1537,7 @@ This log records all approved product and architectural decisions for the Local 
 | DEC-0040 | Separate Admin Portal with Staff Sign-In, Authenticator-App MFA, Monitoring and Analytics | Confirmed (session values, refresh grace and page set Proposed; FR-ADM-004/006/009 Deferred) | 2026-12-29 |
 | DEC-0041 | Staff and Ambassador Accounts, Mandatory Activation and 8-Digit One-Time Codes | Confirmed (code lifetimes, limits and email fallback Proposed) | 2026-12-29 |
 | DEC-0042 | Account Codes over the WhatsApp Cloud API | Confirmed (storage, retention and defaults Proposed; Meta credentials Open); template-only sending superseded by DEC-0052 | 2026-12-29 |
-| DEC-0043 | Google Sign-In through Firebase, with Account Linking and a First-Sign-Up Device Check | Confirmed (password removal on unverified links, refusals, config locations Proposed) | 2026-12-29 |
+| DEC-0043 | Google Sign-In through Firebase, with Account Linking and a First-Sign-Up Device Check | Confirmed; implementation superseded by DEC-0077, rebuilt by DEC-0078 (device check dropped) | 2026-12-29 |
 | DEC-0044 | Light Glassmorphism and Transparent Borders in the Web App | Confirmed (tints and kept outlines Proposed; field-boundary contrast Open) | 2026-12-29 |
 | DEC-0045 | 95% Display Scale on Tablet and Desktop | Confirmed; supersedes DEC-0032 | 2026-12-29 |
 | DEC-0046 | Authenticator App Optional for Portal Sign-In (Password First) | Confirmed; supersedes DEC-0040 item 2 | 2026-12-29 |
@@ -1167,6 +1558,21 @@ This log records all approved product and architectural decisions for the Local 
 | DEC-0061 | Reports Can Be Deleted from the Portal, Several at a Time or All | Confirmed (implementation choices Proposed); supersedes the Reports exclusion of DEC-0055; reports-trend rule superseded by DEC-0062 | 2026-12-30 |
 | DEC-0062 | The Platform Counts Only Real Accounts and Items That Still Exist | Confirmed (rules and implementation choices Proposed); one-time development database sync done 2026-12-30 | 2026-12-30 |
 | DEC-0063 | Vercel Web and Admin Deployment with Production API in Protected Previews | Confirmed (project configuration and deployment verification pending) | 2026-12-31 |
+| DEC-0065 | Discovery Pipeline, Starting with Reels | Confirmed (weights, thresholds, retention and store interest Proposed; reels, products, stores and boosts built; who manages boosts refined by DEC-0066) | 2027-01-02 |
+| DEC-0066 | Boost Governance: Staff Manage Granted Boosts, Paid Boosts Are Locked | Confirmed (slot placement and limits Proposed; label scope superseded by DEC-0068) | 2027-01-02 |
+| DEC-0067 | 30-Day Trial, Paid Store Plans and Fapshi Payments | Confirmed (implementation values Proposed; supersedes the free Starter tier; trial spaces superseded by DEC-0068) | 2027-01-02 |
+| DEC-0068 | Trial Gives 10 Product Spaces; "Sponsored" Label Everywhere | Confirmed | 2027-01-02 |
+| DEC-0069 | Google-Product (Material 3) Look for the Main Content | Confirmed (direction; specific styles Proposed) | 2027-01-02 |
+| DEC-0070 | Billing Analytics and Billing Audit Entries in the Admin Portal | Confirmed (direction; definitions, charts and audited actions Proposed) | 2027-01-02 |
+| DEC-0071 | Terms and Policies Written and Approved in the Admin Portal | Confirmed (direction; version rules, text format and draft display Proposed) | 2027-01-02 |
+| DEC-0072 | Media Public Without Review; a Store on a Paid Plan Belongs to Its Owner | Confirmed (direction; implementation choices Proposed; two points Open; item 4 in part superseded by DEC-0073) | 2027-01-02 |
+| DEC-0073 | Deleting a Store in Vendor Studio; Ending a Paid Plan | Confirmed (direction; implementation choices Proposed) | 2027-01-02 |
+| DEC-0074 | Deleted Products Leave Every Screen at Once | Confirmed (direction; implementation choices Proposed) | 2027-01-02 |
+| DEC-0075 | Notifications Upgrade: In-App and Email Channels, Select, Delete and Pages | Confirmed (direction; implementation choices Proposed; emails switched on 2027-01-02) | 2027-01-02 |
+| DEC-0076 | Profile Settings Column Stays in Place; Profile Badges | Confirmed (direction; badge list, thresholds and look Proposed; public display Open) | 2027-01-02 |
+| DEC-0077 | Google Sign-In Removed to Be Rebuilt; Split Sign-In and Sign-Up Screens | Confirmed (direction; captions, motion and layout Proposed); supersedes the DEC-0043 implementation; items 1 and 3 superseded by DEC-0078 | 2027-01-02 |
+| DEC-0078 | Google Sign-In and Sign-Up Rebuilt on Firebase, without the Second-Device Check | Confirmed (Firebase; device check dropped); implementation choices Proposed | 2027-01-02 |
+| DEC-0064 | The SiMBBiZ Monetization Plan Is the Leading Document | Confirmed (prices and limits Proposed, to test; "Still to decide" items Open); supersedes the tiers in subscriptions-monetization.md and the SRS v0.1 illustrative allowance | 2027-01-02 |
 
 ---
 

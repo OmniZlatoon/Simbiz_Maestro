@@ -21,6 +21,8 @@ export interface Preferences {
   autoplayVideo: boolean
   /** Desktop only: the sidebar is collapsed to the icon rail. */
   sidebarCollapsed: boolean
+  /** Store owners: show the floating Store button (FR-0258). */
+  storeShortcut: boolean
 }
 
 export const STORAGE_KEY = 'simbiz-prefs'
@@ -31,6 +33,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   reduceMotion: false,
   autoplayVideo: true,
   sidebarCollapsed: false,
+  storeShortcut: true,
 }
 
 export function readPreferences(): Preferences {
@@ -49,6 +52,7 @@ export function readPreferences(): Preferences {
       reduceMotion: parsed.reduceMotion === true,
       autoplayVideo: parsed.autoplayVideo !== false,
       sidebarCollapsed: parsed.sidebarCollapsed === true,
+      storeShortcut: parsed.storeShortcut !== false,
     }
   } catch {
     return DEFAULT_PREFERENCES

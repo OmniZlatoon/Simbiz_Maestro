@@ -43,7 +43,12 @@ function SavedCard({ item }: { item: SavedItem }) {
 
   return (
     <article className={`pcard${href ? '' : ' pcard--muted'}`}>
-      {href ? <Link to={href} className="pcard__media" tabIndex={-1} aria-label={name}>{media}</Link> : <div className="pcard__media">{media}</div>}
+      {href ? (
+        <Link to={href} className="pcard__media" tabIndex={-1} aria-label={name}>
+          {media}
+          {product?.sponsored ? <span className="pcard__tag">Sponsored</span> : null}
+        </Link>
+      ) : <div className="pcard__media">{media}</div>}
       <button
         type="button"
         className="pcard__save"

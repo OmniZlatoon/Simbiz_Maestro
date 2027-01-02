@@ -13,11 +13,12 @@ import { ApiError } from '../../app/api.ts'
 import { useAuth } from '../../app/auth-context.ts'
 import type { TokenPair } from '../../app/api.ts'
 import type { EmailVerification } from '../../app/email-verification.ts'
-import type { GoogleChallenge, GoogleSignedIn } from '../../app/google.ts'
 import { EmailVerifyWaiting } from './EmailVerification.tsx'
 import { isSafePath } from './auth-paths.ts'
 import { AuthScreen, PasswordInput } from './AuthScreen.tsx'
-import { GoogleAuthButton, GoogleSignUpWaiting } from './GoogleAuth.tsx'
+import { GoogleButton } from './GoogleAuth.tsx'
+import { useToast } from '../../components/toast-context.ts'
+import type { GoogleSignedIn } from '../../app/google.ts'
 
 /* ---------- Copy ---------- */
 
@@ -53,7 +54,11 @@ const COPY = {
   passwordPolicy: 'Password must be at least 10 characters with a letter and a number.',
   genericError: 'Something went wrong. Please try again.',
   orEmail: 'or use your email',
-  linkedNotice: 'Your Google account is now linked. For your security, the old password was removed: use Google, or set a password with “Forgot password?”.',
+  googleSignIn: 'Sign in with Google',
+  googleSignUp: 'Sign up with Google',
+  googleCreated: 'Welcome to SiMBBiZ! Your account is ready.',
+  googleLinked: 'Your Google account is now linked to your SiMBBiZ account.',
+  googlePasswordRemoved: 'Your Google account is now linked. For safety the old password was removed; set a new one any time with “Forgot password?”.',
 } as const
 
 function errorMessage(err: unknown): string {
@@ -70,20 +75,6 @@ function useRedirectTarget(): string {
   return '/account'
 }
 
-/** Finishes any Google sign-in: adopt the session, explain a removed password, go on. */
-function useGoogleFinish(redirectTo: string) {
-  const { adoptTokens } = useAuth()
-  const navigate = useNavigate()
-  return useCallback(async (result: GoogleSignedIn) => {
-    await adoptTokens(result.tokens)
-    if (result.password_removed === true) {
-      navigate('/account', { replace: true, state: { notice: COPY.linkedNotice } })
-      return
-    }
-    navigate(redirectTo, { replace: true })
-  }, [adoptTokens, navigate, redirectTo])
-}
-
 /** After email verification (DEC-0057): adopt the session the check returned, go on. */
 function useVerifiedFinish(redirectTo: string) {
   const { adoptTokens } = useAuth()
@@ -92,6 +83,18 @@ function useVerifiedFinish(redirectTo: string) {
     await adoptTokens(tokens)
     navigate(redirectTo, { replace: true })
   }, [adoptTokens, navigate, redirectTo])
+}
+
+/** After Google (DEC-0078): the session is in place; say what happened, go on. */
+function useGoogleFinish(redirectTo: string) {
+  const navigate = useNavigate()
+  const { toast } = useToast()
+  return useCallback((result: GoogleSignedIn) => {
+    if (result.created) toast(COPY.googleCreated, 'success')
+    else if (result.password_removed === true) toast(COPY.googlePasswordRemoved, 'info')
+    else if (result.linked) toast(COPY.googleLinked, 'success')
+    navigate(redirectTo, { replace: true })
+  }, [navigate, redirectTo, toast])
 }
 
 function OrDivider() {
@@ -111,8 +114,8 @@ export function SignInPage() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [verification, setVerification] = useState<EmailVerification | null>(null)
-  const finishGoogle = useGoogleFinish(redirectTo)
   const finishVerified = useVerifiedFinish(redirectTo)
+  const finishGoogle = useGoogleFinish(redirectTo)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -137,9 +140,9 @@ export function SignInPage() {
   }
 
   return (
-    <AuthScreen title={COPY.signInTitle} subtitle={COPY.signInSubtitle} guest>
+    <AuthScreen title={COPY.signInTitle} subtitle={COPY.signInSubtitle} guest showcase>
       {typeof notice === 'string' ? <p className="auth-notice" role="status">{notice}</p> : null}
-      <GoogleAuthButton intent="sign_in" onSignedIn={finishGoogle} />
+      <GoogleButton intent="sign_in" label={COPY.googleSignIn} onSignedIn={finishGoogle} signUpState={{ from: redirectTo }} />
       <OrDivider />
       <form className="stack" style={{ gap: '1rem' }} onSubmit={submit}>
         <Input
@@ -192,10 +195,9 @@ export function SignUpPage() {
   const [error, setError] = useState<string | null>(null)
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const [challenge, setChallenge] = useState<GoogleChallenge | null>(null)
   const [verification, setVerification] = useState<EmailVerification | null>(null)
-  const finishGoogle = useGoogleFinish(redirectTo)
   const finishVerified = useVerifiedFinish(redirectTo)
+  const finishGoogle = useGoogleFinish(redirectTo)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -233,17 +235,14 @@ export function SignUpPage() {
     }
   }
 
-  if (challenge !== null) {
-    return <GoogleSignUpWaiting challenge={challenge} onSignedIn={finishGoogle} onCancel={() => setChallenge(null)} />
-  }
   if (verification !== null) {
     // The account exists now; cancelling goes to sign-in, where a new link can be sent.
     return <EmailVerifyWaiting verification={verification} onSignedIn={finishVerified} onCancel={() => navigate('/auth/sign-in', { replace: true, state: { from: redirectTo } })} />
   }
 
   return (
-    <AuthScreen title={COPY.signUpTitle} subtitle={COPY.signUpSubtitle} guest>
-      <GoogleAuthButton intent="sign_up" locale={locale} onSignedIn={finishGoogle} onChallenge={setChallenge} />
+    <AuthScreen title={COPY.signUpTitle} subtitle={COPY.signUpSubtitle} guest showcase>
+      <GoogleButton intent="sign_up" label={COPY.googleSignUp} onSignedIn={finishGoogle} />
       <OrDivider />
       <form className="stack" style={{ gap: '1rem' }} onSubmit={submit}>
         <Input

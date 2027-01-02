@@ -1,15 +1,18 @@
 import { Router } from 'express'
 import { createAdministrationModule } from '../../modules/administration/index.ts'
 import { createAnalyticsModule } from '../../modules/analytics/index.ts'
+import { createBillingModule } from '../../modules/billing/index.ts'
 import { createCatalogueModule } from '../../modules/catalogue/index.ts'
 import { createContactModule } from '../../modules/contact/index.ts'
 import { createDiscoveryModule } from '../../modules/discovery/index.ts'
 import { createHealthRouter } from '../../modules/health/health.routes.ts'
 import type { ReadinessRepository } from '../../modules/health/health.repository.ts'
 import { createIdentityModule } from '../../modules/identity/index.ts'
+import { createLegalModule } from '../../modules/legal/index.ts'
 import { createMediaModule } from '../../modules/media/index.ts'
 import { createMessagingModule } from '../../modules/messaging/index.ts'
 import { createPostsModule } from '../../modules/posts/index.ts'
+import { createPromotionModule } from '../../modules/promotion/index.ts'
 import { createSocialModule } from '../../modules/social/index.ts'
 import { createVendorModule } from '../../modules/vendor/index.ts'
 import type { AppServices } from '../../application.ts'
@@ -44,6 +47,9 @@ export function createApiV1Router(readinessRepository: ReadinessRepository, serv
     router.use(createAnalyticsModule(services).router)
     router.use(createMediaModule(services).router)
     router.use(createAdministrationModule(services).router)
+    router.use(createPromotionModule(services).router)
+    router.use(createBillingModule(services).router)
+    router.use(createLegalModule(services).router)
   }
 
   return router

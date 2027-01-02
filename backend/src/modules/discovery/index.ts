@@ -4,6 +4,7 @@ import type { AuthzService } from '../../platform/authz/authz.ts'
 import { resolveJwtSecret } from '../../platform/authz/jwt.ts'
 import type { AppConfig } from '../../platform/config/config.ts'
 import { createEventEmitter } from '../../platform/events.ts'
+import { createFeedSignals } from '../../platform/ranking/feed-visit.ts'
 import { createDiscoveryController } from './discovery.controller.ts'
 import { createDiscoveryRepository } from './discovery.repository.ts'
 import { createDiscoveryRouter } from './discovery.routes.ts'
@@ -50,7 +51,12 @@ export function createDiscoveryModule(deps: DiscoveryModuleDeps) {
   const authz: AuthzService = createAuthzService(deps.pool, jwtSecret)
   const repository = createDiscoveryRepository(deps.pool)
   const events = createEventEmitter(deps.pool)
-  const controller = createDiscoveryController({ repository, events, authz })
+  const controller = createDiscoveryController({
+    repository,
+    events,
+    authz,
+    signals: createFeedSignals(deps.pool),
+  })
   const router = createDiscoveryRouter({ controller, authz })
   return { router, repository, authz }
 }

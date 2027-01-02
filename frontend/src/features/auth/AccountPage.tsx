@@ -30,18 +30,20 @@ import { qk, queryClient } from '../../app/query.ts'
 import { THEMES, usePreferences, type TextScale } from '../../app/theme.ts'
 import { useInfiniteFeed } from '../../app/use-infinite-feed.ts'
 import { InfiniteSentinel } from '../../app/infinite.tsx'
-import { apiGet, apiPut } from '../../app/api.ts'
 import {
   changePassword,
+  getNotificationSettings,
   listMyFollowing,
   listSaved,
   listSessions,
   revokeOtherSessions,
   revokeSession,
+  saveNotificationPreferences,
   setAvatar,
   uploadMediaFile,
 } from '../api.ts'
-import type { FollowedStore } from '../types.ts'
+import { ProfileBadges } from './ProfileBadges.tsx'
+import type { FollowedStore, NotificationPreferences, NotificationSettings } from '../types.ts'
 
 type Section = 'profile' | 'privacy' | 'security' | 'notifications' | 'appearance' | 'accessibility' | 'following' | 'help' | 'account'
 
@@ -56,21 +58,6 @@ const SECTIONS: { id: Section; label: string; hint: string; icon: IconName }[] =
   { id: 'help', label: 'Help & about', hint: 'How SiMBBiZ works', icon: 'info' },
   { id: 'account', label: 'Account', hint: 'Sign out, deactivate, delete', icon: 'settings' },
 ]
-
-const NOTIFICATION_TYPES: { types: string[]; label: string; hint: string }[] = [
-  { types: ['store.new_product'], label: 'New products', hint: 'When a store you follow publishes a product' },
-  { types: ['store.new_post'], label: 'Store posts', hint: 'When a store you follow shares a post' },
-  { types: ['product.liked', 'post.liked'], label: 'Likes', hint: 'When shoppers like your store’s products or posts' },
-  { types: ['product.comment_created', 'post_comment'], label: 'Comments', hint: 'Comments on your store’s products and posts' },
-  { types: ['product.review_created', 'store.review_created'], label: 'Reviews', hint: 'New reviews of your store and products' },
-  { types: ['store.followed'], label: 'New followers', hint: 'When someone follows your store' },
-  { types: ['vendor.approved', 'vendor.application_received', 'store.live'], label: 'Store status', hint: 'Application, approval and go-live updates' },
-]
-
-interface NotificationPreferences {
-  in_app?: boolean
-  disabled_types?: string[]
-}
 
 function Toggle({ checked, onChange, label, hint, disabled }: { checked: boolean; onChange: (value: boolean) => void; label: string; hint?: string; disabled?: boolean }) {
   return (
@@ -161,6 +148,7 @@ function ProfileHeader() {
         <h1>{user.display_name}</h1>
         <p className="text-muted">{user.email ?? user.phone ?? ''}</p>
         <p className="text-faint text-sm">Member since {new Date(user.created_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</p>
+        <ProfileBadges />
         <dl className="profile-stats">
           <Link to="/account?section=following">
             <dt>Following</dt>
@@ -328,47 +316,127 @@ function SecuritySection() {
 
 function NotificationsSection() {
   const { toast } = useToast()
-  const prefs = useQuery({
-    queryKey: [...qk.notifications, 'preferences'],
-    queryFn: () => apiGet<{ preferences: NotificationPreferences }>('/users/me/notification-preferences'),
-  })
+  const { user } = useAuth()
+  const key = [...qk.notifications, 'preferences'] as const
+  const settings = useQuery({ queryKey: key, queryFn: getNotificationSettings })
   const save = useMutation({
-    mutationFn: (next: NotificationPreferences) => apiPut<{ preferences: NotificationPreferences }>('/users/me/notification-preferences', { preferences: next }),
-    onSuccess: (data) => queryClient.setQueryData([...qk.notifications, 'preferences'], data),
-    onError: () => toast('Could not save notification settings.', 'error'),
+    mutationFn: (change: Partial<NotificationPreferences>) => saveNotificationPreferences(change),
+    // Switches move at once; a failed save puts them back.
+    onMutate: async (change) => {
+      await queryClient.cancelQueries({ queryKey: key })
+      const before = queryClient.getQueryData<NotificationSettings>(key)
+      if (before) queryClient.setQueryData<NotificationSettings>(key, { ...before, preferences: { ...before.preferences, ...change } })
+      return { before }
+    },
+    onError: (_error, _change, context) => {
+      if (context?.before) queryClient.setQueryData(key, context.before)
+      toast('Could not save notification settings.', 'error')
+    },
+    onSuccess: ({ preferences }) => {
+      const current = queryClient.getQueryData<NotificationSettings>(key)
+      if (current) queryClient.setQueryData<NotificationSettings>(key, { ...current, preferences })
+    },
   })
-  const current = prefs.data?.preferences ?? {}
-  const inApp = current.in_app !== false
-  const disabled = new Set(current.disabled_types ?? [])
 
-  const setGroup = (types: string[], on: boolean) => {
-    const next = new Set(disabled)
+  if (settings.isPending) {
+    return (
+      <Panel title="Notifications" description="Choose what reaches you, and where.">
+        <p className="text-muted text-sm">Loading…</p>
+      </Panel>
+    )
+  }
+  if (settings.isError) {
+    return (
+      <Panel title="Notifications" description="Choose what reaches you, and where.">
+        <p className="text-muted text-sm">Your notification settings could not be loaded. <button type="button" className="text-btn" onClick={() => void settings.refetch()}>Try again</button></p>
+      </Panel>
+    )
+  }
+
+  const { preferences, groups, email_available: emailAvailable } = settings.data
+  const inAppOff = new Set(preferences.disabled_types)
+  const emailOff = new Set(preferences.email_disabled_types)
+  const setGroup = (field: 'disabled_types' | 'email_disabled_types', types: string[], on: boolean) => {
+    const next = new Set(preferences[field])
     for (const type of types) {
       if (on) next.delete(type)
       else next.add(type)
     }
-    save.mutate({ ...current, disabled_types: [...next] })
+    save.mutate({ [field]: [...next] })
   }
 
   return (
-    <Panel title="Notifications" description="Choose what appears on your Notifications page.">
-      {prefs.isPending ? <p className="text-muted text-sm">Loading…</p> : (
-        <div className="settings-group">
-          <Toggle checked={inApp} onChange={(value) => save.mutate({ ...current, in_app: value })} label="All notifications" hint="Turn off to pause every in-app notification." />
-          {NOTIFICATION_TYPES.map((group) => (
-            <Toggle
-              key={group.label}
-              checked={inApp && group.types.every((type) => !disabled.has(type))}
-              disabled={!inApp}
-              onChange={(value) => setGroup(group.types, value)}
-              label={group.label}
-              hint={group.hint}
-            />
-          ))}
+    <Panel title="Notifications" description="Choose what reaches you, and where.">
+      <div className="settings-group">
+        <Toggle
+          checked={preferences.in_app}
+          onChange={(value) => save.mutate({ in_app: value })}
+          label="In-app notifications"
+          hint="On your Notifications page and the bell."
+        />
+        <Toggle
+          checked={preferences.email}
+          onChange={(value) => save.mutate({ email: value })}
+          label="Email notifications"
+          hint={user?.email ? `Sent to ${user.email}. Only recent notifications are emailed, at most 20 a day.` : 'Only recent notifications are emailed, at most 20 a day.'}
+        />
+      </div>
+      {!emailAvailable ? (
+        <p className="notif-settings__note" role="note">
+          <Icon name="info" size={16} /> Notification emails aren’t being sent yet. Your choices are saved and apply when they start.
+        </p>
+      ) : null}
+
+      <div className="notif-settings" role="table" aria-label="What to tell you about">
+        <div className="notif-settings__row notif-settings__head" role="row">
+          <span role="columnheader">Notify me about</span>
+          <span role="columnheader">In app</span>
+          <span role="columnheader">Email</span>
         </div>
-      )}
+        {groups.map((group) => {
+          const label = pickText(group.label)
+          const inApp = group.types.every((type) => !inAppOff.has(type))
+          const email = group.types.every((type) => !emailOff.has(type))
+          return (
+            <div key={group.key} className="notif-settings__row" role="row">
+              <span className="notif-settings__text" role="cell">
+                <strong>{label}</strong>
+                <small>{pickText(group.hint)}</small>
+              </span>
+              <span role="cell">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="switch"
+                  aria-label={`${label}: in app`}
+                  checked={preferences.in_app && inApp}
+                  disabled={!preferences.in_app}
+                  onChange={(event) => setGroup('disabled_types', group.types, event.target.checked)}
+                />
+              </span>
+              <span role="cell">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="switch"
+                  aria-label={`${label}: email`}
+                  checked={preferences.email && email}
+                  disabled={!preferences.email}
+                  onChange={(event) => setGroup('email_disabled_types', group.types, event.target.checked)}
+                />
+              </span>
+            </div>
+          )
+        })}
+      </div>
+      <p className="text-muted text-xs">Account security emails, such as sign-in codes and password resets, are always sent.</p>
     </Panel>
   )
+}
+
+function pickText(record: Record<string, string>): string {
+  const lang = document.documentElement.lang.startsWith('fr') ? 'fr' : 'en'
+  return record[lang] ?? record.en ?? ''
 }
 
 function AppearanceSection() {
@@ -446,6 +514,7 @@ function FollowingSection() {
               <Link to={`/store/${store.slug}`} className="settings-row">
                 <Avatar name={store.name} src={store.logo_url} size={40} />
                 <span className="settings-row__text"><strong>{store.name}</strong><small>Following since {new Date(store.followed_at).toLocaleDateString()}</small></span>
+                {store.sponsored ? <span className="sponsored-tag">Sponsored</span> : null}
                 <Icon name="chevron-right" size={18} />
               </Link>
             </li>
@@ -465,6 +534,7 @@ function HelpSection() {
         <li><Icon name="megaphone" size={18} /><div><strong>Posts & status</strong><p>Only stores publish. Follow a store to see its products, posts and 24-hour statuses in Updates.</p></div></li>
         <li><Icon name="flag" size={18} /><div><strong>Reporting</strong><p>Use “Report” on any product, review or comment that breaks the rules. Our team reviews every report.</p></div></li>
         <li><Icon name="shield" size={18} /><div><strong>Your data</strong><p>We never sell your data or share your contact details with stores. You can delete your account at any time.</p></div></li>
+        <li><Icon name="file-text" size={18} /><div><strong>Terms and policies</strong><p>The rules for using SiMBBiZ, in plain language. <Link to="/legal">Read the terms and policies</Link>.</p></div></li>
       </ul>
       <p className="text-faint text-xs">SiMBBiZ web app · v{import.meta.env.VITE_APP_VERSION ?? '1.0'}</p>
     </Panel>
@@ -541,6 +611,7 @@ const PANELS: Record<Section, () => ReactNode> = {
 export function AccountPage() {
   const vendor = useVendor()
   const canOpen = useCanOpenStore()
+  const { prefs, update } = usePreferences()
   const [params, setParams] = useSearchParams()
   const requested = params.get('section') as Section | null
   const section: Section | null = requested !== null && requested in PANELS ? requested : null
@@ -563,7 +634,18 @@ export function AccountPage() {
             <span className="settings-row__text"><strong>Vendor Studio</strong><small>Manage {vendor.activeStore?.name ?? 'your store'}, products and posts</small></span>
             <Icon name="chevron-right" size={18} />
           </Link>
-        ) : canOpen ? (
+        ) : null}
+        {vendor.isVendor && vendor.activeStore !== null ? (
+          <div className="settings-group settings-shortcut">
+            <Toggle
+              checked={prefs.storeShortcut}
+              onChange={(value) => update({ storeShortcut: value })}
+              label="Store button"
+              hint="A round Store button at the bottom right opens your store from any page. Saved on this device."
+            />
+          </div>
+        ) : null}
+        {vendor.isVendor ? null : canOpen ? (
           <Link to="/vendor/onboarding" className="settings-callout">
             <span className="settings-row__icon"><Icon name="store-front" size={18} /></span>
             <span className="settings-row__text"><strong>Open a store</strong><small>Sell to local shoppers — free to start</small></span>

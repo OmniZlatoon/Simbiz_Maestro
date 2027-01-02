@@ -107,14 +107,16 @@ This document defines the product roadmap and release plan for the Local Goods D
 
 **Goal**: Activate paid features after value validated in pilot; all parameters configurable.
 
+> **Sync with SRS v0.2 (2027-01-02).** The Monetization Plan is the leading document (DEC-0064). The product owner replaced its free Starter tier with a 30-day free trial followed by paid Growth or Business plans, paid weekly or monthly through Fapshi Mobile Money (DEC-0067); boosts appear in Sponsored slots (DEC-0066). Part of this release was brought forward and built on 2027-01-02 (see the Status column). Current requirements: SRS §7.10 and FR-0236–FR-0249 in [traceability.md](../00-governance/traceability.md). Prices and limits remain Proposed (DEC-0006, DEC-0067).
+
 | Capability Area | Scope | Key FRs | Status |
 |-----------------|-------|---------|--------|
-| **Listing Capacity** | Free allowance + paid tiers for additional product listings | FR-0030, FR-0089 | Planned |
+| **Listing Capacity** | Free allowance + paid tiers for additional product listings | FR-0030, FR-0089 | Built as trial and plan product spaces and extra spaces (DEC-0067) |
 | **Premium Plans** | Storefront customization; advanced vendor tools | FR-0031, FR-0089 | Planned |
-| **Featured Placement** | Sponsored products/stores with clear labeling | FR-0032, FR-0089 | Planned |
+| **Featured Placement** | Sponsored products/stores with clear labeling | FR-0032, FR-0089 | Built as boosts (DEC-0066, DEC-0067) |
 | **Advanced Analytics** | Premium insights; benchmarking; trend reports | FR-0033, FR-0089 | Planned |
 | **Creator Campaigns** | Optional promotional campaign management | FR-0035, FR-0089 | Planned |
-| **Billing Integration** | Vendor-to-platform payments (Stripe/local); invoice management | FR-0018, FR-0089 | Planned |
+| **Billing Integration** | Vendor-to-platform payments (Stripe/local); invoice management | FR-0018, FR-0089 | Built with Fapshi Mobile Money (DEC-0067; Stripe **Superseded**); invoices not built; cash payments not built (FR-BILL-014) |
 
 ---
 

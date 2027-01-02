@@ -1,12 +1,14 @@
 import type { Request, Response } from 'express'
+import type { Pool } from 'pg'
+import { productOnPaidPlan } from '../../platform/billing/ownership.ts'
 import type { AuthzService } from '../../platform/authz/authz.ts'
 import { PERMISSIONS } from '../../platform/authz/permissions.ts'
 import { collectMatchingIds, readBulkTarget, readReason } from '../../platform/http/bulk.ts'
+import { parseDateRange } from '../../platform/http/date-range.ts'
 import { sendApiError } from '../../platform/http/errors.ts'
 import {
   SERIES,
   type AdministrationRepository,
-  type Granularity,
   type ModerationAction,
   type SeriesKey,
 } from './administration.repository.ts'
@@ -20,7 +22,6 @@ import {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DAY_MS = 24 * 60 * 60 * 1000
-const MAX_RANGE_DAYS = 366
 const USER_STATUSES = ['pending_activation', 'active', 'suspended', 'deactivated']
 const PROTECTED_ROLES = ['admin', 'super_admin']
 const REPORT_STATUSES = ['open', 'in_review', 'resolved', 'dismissed']
@@ -31,7 +32,7 @@ interface SettingDefinition {
   key: string
   label: string
   description: string
-  group: 'Features' | 'Catalogue' | 'Data retention'
+  group: 'Features' | 'Catalogue' | 'Discovery' | 'Data retention'
   type: 'boolean' | 'integer'
   min?: number
   max?: number
@@ -41,18 +42,22 @@ interface SettingDefinition {
 /** Settings the portal may change (FR-ADM-008). Anything else is refused. */
 export const SETTINGS: readonly SettingDefinition[] = [
   { key: 'feature.substores', label: 'Sub-stores', description: 'Let vendors create sub-stores under their main store.', group: 'Features', type: 'boolean' },
-  { key: 'catalogue.free_listing_limit', label: 'Free listing limit', description: 'Products a store can list without a paid plan.', group: 'Catalogue', type: 'integer', min: 1, max: 10_000, unit: 'products' },
   { key: 'social.min_reviews_for_rating', label: 'Reviews before a rating shows', description: 'A store or product shows its average rating only after this many reviews.', group: 'Catalogue', type: 'integer', min: 1, max: 100, unit: 'reviews' },
   { key: 'analytics.events_anonymize_days', label: 'Anonymise analytics events after', description: 'Personal identifiers are removed from analytics events after this many days.', group: 'Data retention', type: 'integer', min: 30, max: 3650, unit: 'days' },
   { key: 'analytics.events_retention_days', label: 'Delete analytics events after', description: 'Raw analytics events are deleted after this many days.', group: 'Data retention', type: 'integer', min: 30, max: 3650, unit: 'days' },
   { key: 'retention.contact_clicks_days', label: 'Keep contact clicks for', description: 'WhatsApp and call click records are deleted after this many days.', group: 'Data retention', type: 'integer', min: 30, max: 3650, unit: 'days' },
   { key: 'retention.notifications_read_days', label: 'Keep read notifications for', description: 'Read notifications are deleted after this many days.', group: 'Data retention', type: 'integer', min: 7, max: 3650, unit: 'days' },
+  { key: 'discovery.interest_share', label: 'Reels matched to interests', description: 'Share of the reels feed, for signed-in people, taken from stores and categories they engage with; the rest is open discovery. Guests always get an even shuffle.', group: 'Discovery', type: 'integer', min: 0, max: 100, unit: '%' },
+  { key: 'discovery.sponsored_every', label: 'One Sponsored slot in every', description: 'Boosted products, stores and reels fill one slot in every this many items of the discovery feeds. 6 means at most 1 in every 6.', group: 'Discovery', type: 'integer', min: 6, max: 50, unit: 'items' },
+  { key: 'retention.reel_views_days', label: 'Keep watched-reel history for', description: 'Records of which reels a person watched are deleted after this many days.', group: 'Data retention', type: 'integer', min: 7, max: 730, unit: 'days' },
   { key: 'retention.auth_events_days', label: 'Keep sign-in events for', description: 'Sign-in monitoring records are deleted after this many days.', group: 'Data retention', type: 'integer', min: 30, max: 730, unit: 'days' },
 ]
 
 export interface AdministrationControllerDeps {
   repository: AdministrationRepository
   authz: AuthzService
+  /** Plan checks (DEC-0072). */
+  db?: Pick<Pool, 'query'>
 }
 
 function pageParams(request: Request, defaultLimit = 25) {
@@ -81,39 +86,6 @@ function parseDate(value: string | undefined): Date | null | undefined {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
   const date = new Date(`${value}T00:00:00.000Z`)
   return Number.isNaN(date.getTime()) ? null : date
-}
-
-/** ?from=YYYY-MM-DD&to=YYYY-MM-DD (inclusive, UTC) or ?days=N; default last 30 days. */
-function parseRange(request: Request, response: Response): { from: Date; to: Date; granularity: Granularity } | null {
-  const fromValue = parseDate(queryString(request, 'from'))
-  const toValue = parseDate(queryString(request, 'to'))
-  if (fromValue === null || toValue === null) {
-    sendApiError(response, 400, 'VALIDATION_ERROR', 'Dates must use the YYYY-MM-DD format.', request.requestId)
-    return null
-  }
-  const today = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z')
-  let from: Date
-  let to: Date
-  if (fromValue !== undefined || toValue !== undefined) {
-    to = new Date((toValue ?? today).getTime() + DAY_MS)
-    from = fromValue ?? new Date(to.getTime() - 30 * DAY_MS)
-  } else {
-    const days = Math.min(MAX_RANGE_DAYS, Math.max(1, Number.parseInt(String(request.query.days ?? '30'), 10) || 30))
-    to = new Date(today.getTime() + DAY_MS)
-    from = new Date(to.getTime() - days * DAY_MS)
-  }
-  if (from >= to) {
-    sendApiError(response, 400, 'VALIDATION_ERROR', 'The start date must be before the end date.', request.requestId)
-    return null
-  }
-  if ((to.getTime() - from.getTime()) / DAY_MS > MAX_RANGE_DAYS) {
-    sendApiError(response, 400, 'VALIDATION_ERROR', `Choose a range of at most ${MAX_RANGE_DAYS} days.`, request.requestId)
-    return null
-  }
-  const rangeDays = (to.getTime() - from.getTime()) / DAY_MS
-  const requested = oneOf(queryString(request, 'granularity'), ['day', 'week', 'month']) as Granularity | undefined
-  const granularity: Granularity = requested ?? (rangeDays > 180 ? 'month' : rangeDays > 62 ? 'week' : 'day')
-  return { from, to, granularity }
 }
 
 /** CSV cell, quoted, with spreadsheet-formula injection neutralised. */
@@ -191,7 +163,7 @@ export function createAdministrationController(deps: AdministrationControllerDep
     },
 
     async analytics(request: Request, response: Response) {
-      const range = parseRange(request, response)
+      const range = parseDateRange(request, response)
       if (range === null) return
       const keys = Object.keys(SERIES) as SeriesKey[]
       const [series, totals, breakdowns, search, topStores] = await Promise.all([
@@ -506,6 +478,12 @@ export function createAdministrationController(deps: AdministrationControllerDep
       const report = await repository.getReport(reportId)
       if (report === null) {
         sendApiError(response, 404, 'NOT_FOUND', 'Report not found.', request.requestId)
+        return
+      }
+      // A product of a store on a paid plan is its owner's (DEC-0072): staff
+      // close the report, or suspend the store, but do not hide the product.
+      if (action !== 'none' && report.target_type === 'product' && deps.db !== undefined && (await productOnPaidPlan(deps.db, report.target_id))) {
+        sendApiError(response, 403, 'PAID_STORE_CONTENT', 'This product’s store is on a paid plan, so its owner decides what it shows. Suspend the store if it breaks the rules.', request.requestId)
         return
       }
       const result = await repository.resolveReport({

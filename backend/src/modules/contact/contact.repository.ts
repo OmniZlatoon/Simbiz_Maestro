@@ -1,4 +1,8 @@
 import type { Pool } from 'pg'
+import { vendorCoveredSql } from '../../platform/billing/visibility.ts'
+
+/** Stores are public only while the vendor's trial or plan covers now (DEC-0067). */
+const VENDOR_COVERED = vendorCoveredSql('v.id')
 
 /**
  * Data access for the contact module (T8: vendor contact config, WhatsApp
@@ -231,7 +235,7 @@ export function createContactRepository(pool: Pick<Pool, 'query'>): ContactRepos
          JOIN vendors v
            ON v.id = s.vendor_id
           AND v.deleted_at IS NULL
-          AND v.status = 'active'
+          AND v.status = 'active' AND ${VENDOR_COVERED}
          WHERE p.id = $1
            AND p.status = 'published'
            AND p.deleted_at IS NULL
@@ -248,7 +252,7 @@ export function createContactRepository(pool: Pick<Pool, 'query'>): ContactRepos
                 s.whatsapp_e164,
                 NULL AS product_slug, NULL AS product_name
          FROM stores s
-         JOIN vendors v ON v.id = s.vendor_id AND v.deleted_at IS NULL AND v.status = 'active'
+         JOIN vendors v ON v.id = s.vendor_id AND v.deleted_at IS NULL AND v.status = 'active' AND ${VENDOR_COVERED}
          WHERE s.id = $1 AND s.deleted_at IS NULL AND s.status = 'active' AND s.visibility = 'published'
          LIMIT 1`,
         [storeId],

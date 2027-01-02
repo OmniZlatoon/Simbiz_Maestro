@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express'
+import type { Pool } from 'pg'
 import type { AuthzService } from '../../platform/authz/authz.ts'
 import { PERMISSIONS } from '../../platform/authz/permissions.ts'
 import type { AppConfig } from '../../platform/config/config.ts'
@@ -9,6 +10,10 @@ import {
 } from '../../platform/events.ts'
 import { collectMatchingIds, readBulkTarget, readReason } from '../../platform/http/bulk.ts'
 import { sendApiError } from '../../platform/http/errors.ts'
+import { isPaidStoreCloseReason, openPendingStoresOfPaidVendor, PAID_STORE_CLOSE_REASONS, vendorOnPaidPlan } from '../../platform/billing/ownership.ts'
+import { loadVendorEntitlement } from '../../platform/billing/entitlement.ts'
+import { resolveMfaEncryptionKey } from '../../platform/security/keys.ts'
+import { verifyStepUpCode } from '../../platform/security/step-up.ts'
 import type {
   NotificationInput,
 } from '../../platform/notifications.ts'
@@ -106,6 +111,8 @@ export interface VendorControllerDeps {
   config: AppConfig
   /** Optional analytics emitter (T9); absent in tests that don't wire it. */
   events?: EventEmitter
+  /** Database for plan checks and the step-up code (DEC-0072). */
+  db?: Pick<Pool, 'query'>
 }
 
 type ParseResult<T> = { ok: true; value: T } | { ok: false; message: string }
@@ -133,8 +140,25 @@ function authOf(request: Request): { userId: string } | null {
   return request.auth === undefined ? null : { userId: request.auth.userId }
 }
 
+function isSuperAdmin(request: Request): boolean {
+  return request.auth?.roles.includes('super_admin') === true
+}
+
 export function createVendorController(deps: VendorControllerDeps) {
   const { repository, authz, events } = deps
+  const mfaKey = resolveMfaEncryptionKey(deps.config)
+
+  /** 'trial' | 'paid' | 'lapsed' for each vendor, for the admin list (DEC-0072). */
+  async function planStates(vendorIds: readonly string[]): Promise<Map<string, string>> {
+    const states = new Map<string, string>()
+    if (deps.db === undefined) return states
+    for (const id of new Set(vendorIds)) states.set(id, (await loadVendorEntitlement(deps.db, id)).state)
+    return states
+  }
+
+  function withPlan(store: AdminStoreItem, states: Map<string, string>) {
+    return { ...adminStoreView(store), plan_state: states.get(store.vendor_id) ?? null }
+  }
 
   async function subStoresEnabled(): Promise<boolean> {
     const value = await repository.getConfigFlag(SUBSTORES_FLAG_KEY)
@@ -356,6 +380,8 @@ export function createVendorController(deps: VendorControllerDeps) {
     if (store.status !== 'active' || store.visibility !== 'published') return null
     const vendor = await repository.findVendorById(store.vendor_id)
     if (vendor === null || vendor.status !== 'active') return null
+    // Hidden while the trial or plan has ended (DEC-0067); nothing is deleted.
+    if (!(await repository.vendorIsCovered(vendor.id))) return null
     if (!store.is_main && !(await subStoresEnabled())) return null
     return store
   }
@@ -643,6 +669,12 @@ export function createVendorController(deps: VendorControllerDeps) {
         sendApiError(response, 403, 'VENDOR_NOT_ELIGIBLE', 'Vendor profile is not eligible to manage stores.', request.requestId)
         return
       }
+      // A new store needs cover (DEC-0073): the vendor's one free trial while it
+      // runs (it is never restarted), or a paid plan.
+      if (deps.db !== undefined && (await loadVendorEntitlement(deps.db, vendor.id)).state === 'lapsed') {
+        sendApiError(response, 409, 'PLAN_REQUIRED', 'Your free trial has ended. Choose a store plan to open a store.', request.requestId)
+        return
+      }
 
       const body = (request.body ?? {}) as Record<string, unknown>
       const parentId = body.parent_id ?? body.parent_store_id ?? null
@@ -722,7 +754,19 @@ export function createVendorController(deps: VendorControllerDeps) {
         targetId: storeId,
         metadata: { is_main: isMain, parent_store_id: parentStoreId, status: 'pending' },
       })
-      await notifyStoreAdmins({ id: storeId, name })
+      // On a paid plan the store is the vendor's own and opens at once (DEC-0072).
+      const opened = deps.db === undefined ? [] : await openPendingStoresOfPaidVendor(deps.db, vendor.id)
+      if (opened.includes(storeId)) {
+        await repository.insertAudit({
+          actorUserId: vendor.user_id,
+          action: 'store.status_changed',
+          targetType: 'store',
+          targetId: storeId,
+          metadata: { from: 'pending', to: 'active', by: 'system', reason: 'paid_plan' },
+        })
+      } else {
+        await notifyStoreAdmins({ id: storeId, name })
+      }
 
       const store = await repository.findStoreById(storeId)
       response.status(201).json(store === null ? { id: storeId } : storeView(store))
@@ -870,6 +914,13 @@ export function createVendorController(deps: VendorControllerDeps) {
         return
       }
 
+      // The main store stands for the plan: while a paid plan runs the vendor
+      // ends it in Plan & billing first (DEC-0073). Sub-stores can go.
+      if (store.is_main && deps.db !== undefined && (await vendorOnPaidPlan(deps.db, vendor.id))) {
+        sendApiError(response, 409, 'PLAN_ACTIVE', 'Your store is on a paid plan. End your plan in Plan & billing first, then delete the store.', request.requestId)
+        return
+      }
+
       // The owner confirms by typing the store's exact name (DEC-0034). A
       // second factor will be required here once 2FA exists (Open).
       const body = (request.body ?? {}) as Record<string, unknown>
@@ -929,8 +980,9 @@ export function createVendorController(deps: VendorControllerDeps) {
       }
       const q = typeof query.q === 'string' ? query.q.trim().slice(0, 100) : undefined
       const { items, total } = await repository.listAdminStores({ status, visibility, q, page, limit })
+      const states = await planStates(items.map((store) => store.vendor_id))
       response.status(200).json({
-        items: items.map(adminStoreView),
+        items: items.map((store) => withPlan(store, states)),
         total,
         page,
         limit,
@@ -948,7 +1000,7 @@ export function createVendorController(deps: VendorControllerDeps) {
         sendApiError(response, 404, 'NOT_FOUND', 'The requested resource was not found.', request.requestId)
         return
       }
-      response.status(200).json(adminStoreView(store))
+      response.status(200).json(withPlan(store, await planStates([store.vendor_id])))
     },
 
     /**
@@ -981,6 +1033,42 @@ export function createVendorController(deps: VendorControllerDeps) {
       if (!ADMIN_TRANSITIONS[store.status].includes(target)) {
         sendApiError(response, 409, 'INVALID_STATUS_TRANSITION', `Cannot change store from ${store.status} to ${target}.`, request.requestId)
         return
+      }
+
+      // Who may close (DEC-0072, DEC-0073): only a Super Admin closes a store,
+      // declining one that waits for review included; other staff suspend. A
+      // store on a paid plan belongs to its owner: closing it also needs one
+      // of the listed reasons, a note and the Super Admin's authenticator code.
+      const paid = deps.db === undefined ? false : await vendorOnPaidPlan(deps.db, store.vendor_id)
+      let closeReason: string | null = null
+      let steppedUp = false
+      if (target === 'closed') {
+        if (!isSuperAdmin(request)) {
+          sendApiError(response, 403, 'CLOSE_SUPER_ADMIN_ONLY', 'Only a Super Admin can close a store. You can suspend it for a while instead.', request.requestId)
+          return
+        }
+        if (paid) {
+          if (!isPaidStoreCloseReason(body.close_reason)) {
+            sendApiError(response, 400, 'CLOSE_REASON_REQUIRED', `This store is on a paid plan. Choose why it must close: ${PAID_STORE_CLOSE_REASONS.join(', ')}.`, request.requestId)
+            return
+          }
+          if (typeof body.reason !== 'string' || body.reason.trim().length < 10) {
+            sendApiError(response, 400, 'CLOSE_NOTE_REQUIRED', 'Explain in a few words (at least 10 characters) why this paid store must close.', request.requestId)
+            return
+          }
+          const check = deps.db === undefined ? 'no_authenticator' : await verifyStepUpCode(deps.db, mfaKey, auth.userId, body.mfa_code)
+          if (check === 'no_authenticator') {
+            sendApiError(response, 403, 'MFA_REQUIRED', 'Set up your authenticator app before closing a paid store.', request.requestId)
+            return
+          }
+          if (check !== 'ok') {
+            await repository.insertAudit({ actorUserId: auth.userId, action: 'store.close_refused', targetType: 'store', targetId: store.id, metadata: { reason: 'invalid_code' } })
+            sendApiError(response, 400, 'INVALID_CODE', 'That authenticator code is not right, or it was already used. Wait for the next code.', request.requestId)
+            return
+          }
+          closeReason = body.close_reason
+          steppedUp = true
+        }
       }
 
       let reason: string | null = null
@@ -1032,6 +1120,8 @@ export function createVendorController(deps: VendorControllerDeps) {
           reason,
           suspended_until: suspendedUntil?.toISOString() ?? null,
           by: 'admin',
+          paid_plan: paid,
+          ...(closeReason !== null ? { close_reason: closeReason, step_up: steppedUp } : {}),
         },
       })
       await repository.notifyOwner({
@@ -1042,7 +1132,8 @@ export function createVendorController(deps: VendorControllerDeps) {
       })
 
       const updated = await repository.findAdminStore(store.id)
-      response.status(200).json(updated === null ? adminStoreView(store) : adminStoreView(updated))
+      const states = await planStates([store.vendor_id])
+      response.status(200).json(withPlan(updated ?? store, states))
     },
 
     /**
@@ -1056,6 +1147,10 @@ export function createVendorController(deps: VendorControllerDeps) {
       const auth = authOf(request)
       if (auth === null) {
         sendApiError(response, 401, 'UNAUTHORIZED', 'Authentication is required.', request.requestId)
+        return
+      }
+      if (!isSuperAdmin(request)) {
+        sendApiError(response, 403, 'DELETE_SUPER_ADMIN_ONLY', 'Only a Super Admin can delete stores.', request.requestId)
         return
       }
       const body = (request.body ?? {}) as Record<string, unknown>
@@ -1106,6 +1201,12 @@ export function createVendorController(deps: VendorControllerDeps) {
           skipped.push({ id: store.id, reason: 'It has sub-stores. Select them too, or remove them first.' })
           continue
         }
+        // A paid store belongs to its owner (DEC-0072): it is closed from its
+        // own page, with a reason and an authenticator code, never bulk-deleted.
+        if (deps.db !== undefined && (await vendorOnPaidPlan(deps.db, store.vendor_id))) {
+          skipped.push({ id: store.id, reason: 'It is on a paid plan. Close it from its own page instead.' })
+          continue
+        }
         const removed = await repository.softDeleteStore(store.id)
         products += removed
         deleted.push(store.id)
@@ -1148,7 +1249,7 @@ export function createVendorController(deps: VendorControllerDeps) {
           })
         }).catch(() => { /* analytics must never break public reads */ })
       }
-      response.status(200).json(publicStoreView(store))
+      response.status(200).json({ ...publicStoreView(store), sponsored: await repository.storeIsBoosted(store.id) })
     },
 
   }

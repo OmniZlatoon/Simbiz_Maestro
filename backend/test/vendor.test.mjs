@@ -6,6 +6,9 @@ import { adminTokenFor } from './support/admin-session.mjs'
 import { createApp } from '../dist/app.js'
 import { loadConfig } from '../dist/platform/config/config.js'
 import { createDatabasePool } from '../dist/platform/database/pool.js'
+import { seal } from '../dist/platform/security/encryption.js'
+import { resolveMfaEncryptionKey } from '../dist/platform/security/keys.js'
+import { generateTotpSecret, totpAt, totpStep } from '../dist/platform/security/totp.js'
 
 const TEST_JWT_SECRET = 'vendor-test-jwt-secret'
 
@@ -14,6 +17,7 @@ let server
 let baseUrl
 let seq = 0
 let categoryId
+let config
 
 function uniqueEmail() {
   seq += 1
@@ -97,7 +101,7 @@ before(async () => {
     await pool.end()
     return
   }
-  const config = loadConfig({
+  config = loadConfig({
     DATABASE_URL: resolveDatabaseUrl(),
     JWT_SECRET: TEST_JWT_SECRET,
     NODE_ENV: 'test',
@@ -575,4 +579,96 @@ dbTest('select all matching stores: one request deletes every match (DEC-0060)',
   assert.equal(result.status, 200, JSON.stringify(result.body))
   assert.deepEqual([...result.body.deleted].sort(), [...ids].sort())
   assert.equal((await api('GET', `/api/v1/admin/stores?q=${tag}`, { token: superToken })).body.total, 0)
+})
+
+dbTest('store ownership (DEC-0072): staff review trial stores and suspend; only a Super Admin closes, a paid store only with a reason and an authenticator code', async () => {
+  await setSubstoresFlag(true)
+  try {
+    const { tokens } = await registerAndLogin()
+    const created = await onboard(tokens.access_token)
+    assert.equal(created.status, 201)
+    const main = created.body.main_store
+    const vendorId = created.body.vendor.id
+
+    const { user: adminUser } = await registerAndLogin()
+    await pool.query(`INSERT INTO user_roles (user_id, role_key) VALUES ($1, 'admin') ON CONFLICT DO NOTHING`, [adminUser.id])
+    const adminToken = await adminTokenFor(pool, TEST_JWT_SECRET, adminUser.id)
+    const { user: superUser } = await registerAndLogin()
+    await makeSuperAdmin(superUser.id)
+    const superToken = await adminTokenFor(pool, TEST_JWT_SECRET, superUser.id)
+    const patch = (token, body) => api('PATCH', `/api/v1/admin/stores/${main.id}`, { token, body })
+
+    // Admins now review stores: list, approve, suspend, reopen.
+    const got = await api('GET', `/api/v1/admin/stores/${main.id}`, { token: adminToken })
+    assert.equal(got.status, 200, JSON.stringify(got.body))
+    assert.notEqual(got.body.plan_state, 'paid')
+    assert.equal((await patch(adminToken, { status: 'active' })).status, 200)
+    assert.equal((await patch(adminToken, { status: 'suspended', duration_days: 2, reason: 'Check' })).status, 200)
+    assert.equal((await patch(adminToken, { status: 'active' })).status, 200)
+
+    // Closing is for a Super Admin.
+    const adminClose = await patch(adminToken, { status: 'closed', reason: 'No' })
+    assert.equal(adminClose.status, 403)
+    assert.equal(adminClose.body.error.code, 'CLOSE_SUPER_ADMIN_ONLY')
+    assert.equal((await patch(superToken, { status: 'closed', reason: 'Trial store closed' })).status, 200)
+    assert.equal((await patch(adminToken, { status: 'active' })).status, 200)
+
+    // Now the vendor pays: the store is the owner's.
+    // The trial is over, and a paid month runs now.
+    await pool.query(`UPDATE vendor_plan_periods SET starts_at = now() - interval '31 days', ends_at = now() - interval '1 day' WHERE vendor_id = $1 AND billing = 'trial'`, [vendorId])
+    await pool.query(
+      `INSERT INTO vendor_plan_periods (vendor_id, plan_code, billing, starts_at, ends_at, source)
+       VALUES ($1, 'growth', 'monthly', now() - interval '1 day', now() + interval '29 days', 'backfill')`,
+      [vendorId],
+    )
+    assert.equal((await api('GET', `/api/v1/admin/stores/${main.id}`, { token: adminToken })).body.plan_state, 'paid')
+    // Staff may still suspend it for a while.
+    assert.equal((await patch(adminToken, { status: 'suspended', duration_days: 1, reason: 'Reported' })).status, 200)
+    assert.equal((await patch(adminToken, { status: 'active' })).status, 200)
+
+    const noReason = await patch(superToken, { status: 'closed', reason: 'Closing this paid store' })
+    assert.equal(noReason.body.error.code, 'CLOSE_REASON_REQUIRED')
+    const shortNote = await patch(superToken, { status: 'closed', close_reason: 'not_operational', reason: 'gone' })
+    assert.equal(shortNote.body.error.code, 'CLOSE_NOTE_REQUIRED')
+    const full = { status: 'closed', close_reason: 'not_operational', reason: 'The shop closed its doors for good.' }
+    const noAuthenticator = await patch(superToken, { ...full, mfa_code: '123456' })
+    assert.equal(noAuthenticator.status, 403)
+    assert.equal(noAuthenticator.body.error.code, 'MFA_REQUIRED')
+
+    const secret = generateTotpSecret()
+    await pool.query(
+      `INSERT INTO mfa_totp_factors (user_id, secret_ciphertext, status, activated_at) VALUES ($1, $2, 'active', now())
+       ON CONFLICT (user_id) DO UPDATE SET secret_ciphertext = EXCLUDED.secret_ciphertext, status = 'active', last_used_step = NULL`,
+      [superUser.id, seal(resolveMfaEncryptionKey(config), secret, superUser.id)],
+    )
+    const code = totpAt(secret, totpStep())
+    const wrong = await patch(superToken, { ...full, mfa_code: code === '000000' ? '111111' : '000000' })
+    assert.equal(wrong.status, 400)
+    assert.equal(wrong.body.error.code, 'INVALID_CODE')
+    const closed = await patch(superToken, { ...full, mfa_code: code })
+    assert.equal(closed.status, 200, JSON.stringify(closed.body))
+    assert.equal(closed.body.status, 'closed')
+    const audit = await pool.query(
+      `SELECT metadata FROM audit_log WHERE target_id = $1 AND action = 'store.status_changed' ORDER BY created_at DESC LIMIT 1`,
+      [main.id],
+    )
+    assert.equal(audit.rows[0].metadata.close_reason, 'not_operational')
+    assert.equal(audit.rows[0].metadata.step_up, true)
+    // A code works once.
+    assert.equal((await patch(adminToken, { status: 'active' })).status, 200)
+    assert.equal((await patch(superToken, { ...full, mfa_code: code })).body.error.code, 'INVALID_CODE')
+
+    // A paid store is never bulk-deleted.
+    const bulk = await api('POST', '/api/v1/admin/stores/delete', { token: superToken, body: { ids: [main.id], reason: 'Cleanup' } })
+    assert.equal(bulk.status, 200)
+    assert.deepEqual(bulk.body.deleted, [])
+    assert.equal(bulk.body.skipped[0].id, main.id)
+
+    // A new store of a paid vendor opens without waiting for review.
+    const sub = await api('POST', '/api/v1/vendor/stores', { token: tokens.access_token, body: { name: `Paid Sub ${Date.now()}`, parent_id: main.id } })
+    assert.equal(sub.status, 201, JSON.stringify(sub.body))
+    assert.equal(sub.body.status, 'active')
+  } finally {
+    await setSubstoresFlag(false)
+  }
 })

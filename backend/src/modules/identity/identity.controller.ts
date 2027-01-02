@@ -711,17 +711,23 @@ export function createIdentityController(deps: IdentityControllerDeps) {
       }
 
       const user = await repository.findUserById(record.user_id)
-      if (user === null) {
+      if (user === null || user.status !== 'active') {
         sendApiError(response, 400, 'INVALID_RESET_TOKEN', 'This password reset link is invalid or has expired.', request.requestId)
         return
       }
-
       const passwordHash = await hashPassword(String(body.password ?? body.new_password))
-      await repository.updatePasswordHash(user.id, passwordHash)
+      // Claim the token before changing anything, so it works exactly once
+      // even when two tabs send it at the same moment.
+      if (!(await repository.markPasswordResetTokenUsed(record.id))) {
+        sendApiError(response, 400, 'INVALID_RESET_TOKEN', 'This password reset link is invalid or has expired.', request.requestId)
+        return
+      }
+      // Creates the credential when the account had no password yet.
+      await repository.setPassword(user.id, passwordHash)
+      await repository.revokePasswordResetTokens(user.id)
       // Bump the auth epoch so outstanding access tokens die immediately,
       // alongside the refresh-session revocation below.
       await repository.incrementAuthEpoch(user.id)
-      await repository.markPasswordResetTokenUsed(record.id)
       // Reset revokes every active session (documented security decision).
       await repository.revokeAllUserSessions(user.id)
       await repository.insertAudit({

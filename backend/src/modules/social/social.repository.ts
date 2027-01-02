@@ -1,5 +1,10 @@
-import { createHash } from 'node:crypto'
 import type { Pool } from 'pg'
+import { vendorCoveredSql } from '../../platform/billing/visibility.ts'
+import { insertNotification as insertPlatformNotification } from '../../platform/notifications.ts'
+import { liveBoostsAmong } from '../../platform/ranking/boosts.ts'
+
+/** Stores are public only while the vendor's trial or plan covers now (DEC-0067). */
+const VENDOR_COVERED = vendorCoveredSql('v.id')
 
 /**
  * Data access for the social module (T8: follows, likes, saves, comments,
@@ -129,8 +134,8 @@ export interface EngagementSummary {
 export interface NotificationInput {
   userId: string
   type: string
-  title: Record<string, string>
-  body?: Record<string, string> | undefined
+  title: { en: string; fr: string }
+  body?: { en: string; fr: string } | undefined
   link?: string | null
   /** Logical event seed; combined with recipient + UTC day for dedupe. */
   dedupeSeed: string
@@ -200,6 +205,8 @@ export interface SocialRepository {
   save(userId: string, targetType: EngagementTargetType, targetId: string, folder: string | null): Promise<'created' | 'exists'>
   unsave(userId: string, targetType: EngagementTargetType, targetId: string): Promise<boolean>
   listSaved(userId: string, page: number, limit: number): Promise<{ items: SavedItemRow[]; total: number }>
+  /** Ids among `ids` with a live boost: labelled "Sponsored" (FR-BILL-011). */
+  liveBoosts(targetType: 'product' | 'store', ids: readonly string[]): Promise<Set<string>>
   likeCount(targetType: string, targetId: string): Promise<number>
   saveCount(targetType: string, targetId: string): Promise<number>
 
@@ -332,7 +339,7 @@ export function createSocialRepository(pool: Pick<Pool, 'query'>): SocialReposit
          JOIN vendors v
            ON v.id = s.vendor_id
           AND v.deleted_at IS NULL
-          AND v.status = 'active'
+          AND v.status = 'active' AND ${VENDOR_COVERED}
          WHERE p.id = $1
            AND p.status = 'published'
            AND p.deleted_at IS NULL
@@ -359,7 +366,7 @@ export function createSocialRepository(pool: Pick<Pool, 'query'>): SocialReposit
         `SELECT p.id, p.store_id
          FROM posts p
          JOIN stores s ON s.id = p.store_id AND s.deleted_at IS NULL AND s.status = 'active' AND s.visibility = 'published'
-         JOIN vendors v ON v.id = s.vendor_id AND v.deleted_at IS NULL AND v.status = 'active'
+         JOIN vendors v ON v.id = s.vendor_id AND v.deleted_at IS NULL AND v.status = 'active' AND ${VENDOR_COVERED}
          WHERE p.id = $1 AND p.status = 'published' AND p.deleted_at IS NULL
            AND (p.placements && ARRAY['community', 'reels']::text[]
              OR (p.status_expires_at IS NOT NULL AND p.status_expires_at > now()))
@@ -375,7 +382,7 @@ export function createSocialRepository(pool: Pick<Pool, 'query'>): SocialReposit
         `SELECT s.id, s.slug, s.name, s.is_main,
                 s.vendor_id, v.user_id AS vendor_user_id
          FROM stores s
-         JOIN vendors v ON v.id = s.vendor_id AND v.deleted_at IS NULL AND v.status = 'active'
+         JOIN vendors v ON v.id = s.vendor_id AND v.deleted_at IS NULL AND v.status = 'active' AND ${VENDOR_COVERED}
          WHERE s.id = $1 AND s.deleted_at IS NULL AND s.status = 'active' AND s.visibility = 'published'
          LIMIT 1`,
         [id],
@@ -515,6 +522,10 @@ export function createSocialRepository(pool: Pick<Pool, 'query'>): SocialReposit
         [userId, targetType, targetId],
       )
       return (result.rowCount ?? 0) > 0
+    },
+
+    liveBoosts(targetType, ids) {
+      return liveBoostsAmong(pool, targetType, ids)
     },
 
     async listSaved(userId, page, limit) {
@@ -994,39 +1005,9 @@ export function createSocialRepository(pool: Pick<Pool, 'query'>): SocialReposit
         : { slug: row.slug, name: row.name, store_id: row.store_id }
     },
 
-    async insertNotification(input) {
-      // Honor user_profiles.notification_preferences (migration 0014, T9):
-      // {"in_app": false} disables all in-app notifications; "disabled_types"
-      // mutes specific notification types. Read-only cross-module query.
-      const prefs = await pool.query<{ notification_preferences: unknown }>(
-        `SELECT notification_preferences FROM user_profiles WHERE user_id = $1`,
-        [input.userId],
-      )
-      const raw = prefs.rows[0]?.notification_preferences
-      if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
-        const record = raw as Record<string, unknown>
-        if (record.in_app === false) return
-        if (Array.isArray(record.disabled_types)
-          && record.disabled_types.includes(input.type)) return
-      }
-
-      const day = new Date().toISOString().slice(0, 10)
-      const dedupeKey = createHash('sha256')
-        .update(`${input.type}:${input.dedupeSeed}:${input.userId}:${day}`)
-        .digest('hex')
-      await pool.query(
-        `INSERT INTO notifications (user_id, type, title, body, link, dedupe_key)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`,
-        [
-          input.userId,
-          input.type,
-          JSON.stringify(input.title),
-          JSON.stringify(input.body ?? {}),
-          input.link ?? null,
-          dedupeKey,
-        ],
-      )
+    insertNotification(input) {
+      // The shared writer applies the in-app and email preferences (DEC-0075).
+      return insertPlatformNotification(pool, input)
     },
 
     async insertReport(input) {

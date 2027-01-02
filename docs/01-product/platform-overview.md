@@ -57,7 +57,7 @@ The Local Goods Discovery & Vendor Commerce Platform (working name: **SiMBBiZ Vi
 | **Education** | Vendor courses, assessments, training certificates | FR-0015, FR-0082, FR-0083 |
 | **Verification** | Business identity verification (distinct from training) | FR-0016, FR-0081 |
 | **AI Marketing** | Scripts, captions, posters, voiceovers, presenter videos | FR-0017, FR-0084–FR-0086 |
-| **Monetization** | Listing limits, subscriptions, promotions, AI credits | FR-0018, FR-0030–FR-0035, FR-0089 |
+| **Monetization** | Listing limits, subscriptions, promotions, AI credits (built: 30-day trial, Growth and Business plans, extra spaces, boosts, Fapshi payments; DEC-0067) | FR-0018, FR-0030–FR-0035, FR-0089, FR-0236–FR-0249 |
 | **Administration** | Moderation, support, notifications, audit, configuration | FR-0019 |
 | **PWA** | Responsive, installable web app for mobile & desktop | FR-0020, FR-0075 |
 

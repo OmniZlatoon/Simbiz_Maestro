@@ -1,4 +1,5 @@
 import type { Pool } from 'pg'
+import { loadVendorEntitlement, type EntitlementState } from '../../platform/billing/entitlement.ts'
 import {
   insertNotification as insertPlatformNotification,
   notifyStoreFollowers as notifyPlatformFollowers,
@@ -6,6 +7,10 @@ import {
   type NotificationInput,
 } from '../../platform/notifications.ts'
 import type { PostPlacement } from './posts.validators.ts'
+import { vendorCoveredSql } from '../../platform/billing/visibility.ts'
+
+/** Stores are public only while the vendor's trial or plan covers now (DEC-0067). */
+const VENDOR_COVERED = vendorCoveredSql('v.id')
 
 /**
  * Data access for the posts module (store posts, reels and 24-hour statuses).
@@ -106,8 +111,24 @@ export interface PostWriteInput {
   background: string | null
 }
 
+/** A public reel as the discovery pipeline sees it (DEC-0065). */
+export interface ReelCandidateRow {
+  id: string
+  store_id: string
+  category_id: string | null
+}
+
 export interface PostsRepository {
   listPublished(options: ListPostsOptions): Promise<{ items: PostRow[]; total: number }>
+  /** Every public reel (newest first, at most `limit`), for the pipeline to order. */
+  listReelCandidates(limit: number): Promise<ReelCandidateRow[]>
+  /** Public posts by id, in the order given; ids that are not public are left out. */
+  listPublicByIds(ids: string[]): Promise<PostRow[]>
+  /** Reels this user first watched before `before` and watched again within the last `withinDays`. */
+  listSeenReelIds(userId: string, before: Date, withinDays: number): Promise<Set<string>>
+  /** Store of a public reel (placed in reels, with a photo or video); null when it is not one. */
+  publicReelStoreId(postId: string): Promise<string | null>
+  recordReelView(userId: string, postId: string): Promise<void>
   listActiveStatuses(options: ListStatusesOptions): Promise<PostRow[]>
   findPublishedById(id: string): Promise<PostRow | null>
   /** Active (open-window) status lookup for view tracking. */
@@ -129,6 +150,12 @@ export interface PostsRepository {
   findAttachableMedia(mediaIds: string[], userId: string, storeId: string): Promise<string[]>
   /** Kinds of the given media ids (for reels/status validation). */
   mediaKinds(mediaIds: string[]): Promise<PostMediaKind[]>
+  /** Longest video among the media, in seconds; 0 when there is none. */
+  longestVideoSeconds(mediaIds: string[]): Promise<number>
+  /** Store plan limits of the vendor owning a store (DEC-0067). */
+  storePlanLimits(storeId: string): Promise<{ vendorId: string; state: EntitlementState; reelMaxSeconds: number; reelsPerMonth: number } | null>
+  /** Reels the vendor started this calendar month (Africa/Douala); deleted ones still count. */
+  countVendorReelsThisMonth(vendorId: string): Promise<number>
   createPost(input: PostWriteInput & { authorUserId: string }): Promise<PostRow>
   updatePost(input: PostWriteInput & { postId: string }): Promise<PostRow | null>
   softDeletePost(storeId: string, postId: string): Promise<boolean>
@@ -159,7 +186,7 @@ const PUBLIC_POST_FROM = `
   WHERE p.deleted_at IS NULL
     AND p.status = 'published'
     AND s.status = 'active' AND s.visibility = 'published' AND s.deleted_at IS NULL
-    AND v.status = 'active' AND v.deleted_at IS NULL
+    AND v.status = 'active' AND ${VENDOR_COVERED} AND v.deleted_at IS NULL
     AND ${PUBLIC_PLACEMENT_GATE}
 `
 
@@ -321,6 +348,56 @@ export function createPostsRepository(pool: Pick<Pool, 'query' | 'connect'>): Po
       return { items: await hydrate(result.rows), total: Number(countResult.rows[0]?.total ?? 0) }
     },
 
+    async listReelCandidates(limit) {
+      const result = await pool.query<ReelCandidateRow>(
+        `SELECT p.id, p.store_id, s.category_id
+         ${PUBLIC_POST_FROM} AND 'reels' = ANY(p.placements) AND ${VISUAL_MEDIA_CLAUSE}
+         ORDER BY p.created_at DESC, p.id DESC
+         LIMIT $1`,
+        [limit],
+      )
+      return result.rows
+    },
+
+    async listPublicByIds(ids) {
+      if (ids.length === 0) return []
+      const result = await pool.query<Record<string, unknown>>(
+        `${POST_SELECT} AND p.id = ANY($1::uuid[])`,
+        [ids],
+      )
+      const byId = new Map((await hydrate(result.rows)).map((row) => [row.id, row]))
+      return ids.map((id) => byId.get(id)).filter((row): row is PostRow => row !== undefined)
+    },
+
+    async listSeenReelIds(userId, before, withinDays) {
+      const result = await pool.query<{ post_id: string }>(
+        `SELECT post_id FROM reel_views
+         WHERE user_id = $1 AND first_viewed_at < $2
+           AND last_viewed_at > now() - ($3 || ' days')::interval`,
+        [userId, before, String(withinDays)],
+      )
+      return new Set(result.rows.map((row) => row.post_id))
+    },
+
+    async publicReelStoreId(postId) {
+      const result = await pool.query<{ store_id: string }>(
+        `SELECT p.store_id ${PUBLIC_POST_FROM}
+           AND p.id = $1 AND 'reels' = ANY(p.placements) AND ${VISUAL_MEDIA_CLAUSE}
+         LIMIT 1`,
+        [postId],
+      )
+      return result.rows[0]?.store_id ?? null
+    },
+
+    async recordReelView(userId, postId) {
+      await pool.query(
+        `INSERT INTO reel_views (user_id, post_id) VALUES ($1, $2)
+         ON CONFLICT (user_id, post_id)
+         DO UPDATE SET last_viewed_at = now(), view_count = reel_views.view_count + 1`,
+        [userId, postId],
+      )
+    },
+
     async listActiveStatuses(options) {
       const clauses: string[] = [`'status' = ANY(p.placements)`, `p.status_expires_at > now()`]
       const params: unknown[] = []
@@ -459,6 +536,43 @@ export function createPostsRepository(pool: Pick<Pool, 'query' | 'connect'>): Po
         [mediaIds, userId, storeId],
       )
       return result.rows.map((row) => row.id)
+    },
+
+    async longestVideoSeconds(mediaIds) {
+      if (mediaIds.length === 0) return 0
+      const result = await pool.query<{ longest: string | null }>(
+        `SELECT max(duration_sec)::text AS longest FROM media_assets
+         WHERE id = ANY($1::uuid[]) AND kind = 'video'`,
+        [mediaIds],
+      )
+      return Number(result.rows[0]?.longest ?? 0)
+    },
+
+    async storePlanLimits(storeId) {
+      const owner = await pool.query<{ vendor_id: string }>(
+        `SELECT vendor_id FROM stores WHERE id = $1`,
+        [storeId],
+      )
+      const vendorId = owner.rows[0]?.vendor_id
+      if (vendorId === undefined) return null
+      const entitlement = await loadVendorEntitlement(pool, vendorId)
+      return {
+        vendorId,
+        state: entitlement.state,
+        reelMaxSeconds: entitlement.reelMaxSeconds,
+        reelsPerMonth: entitlement.reelsPerMonth,
+      }
+    },
+
+    async countVendorReelsThisMonth(vendorId) {
+      const result = await pool.query<{ count: string }>(
+        `SELECT count(*)::text AS count FROM posts p
+         JOIN stores s ON s.id = p.store_id
+         WHERE s.vendor_id = $1 AND 'reels' = ANY (p.placements)
+           AND p.created_at >= (date_trunc('month', now() AT TIME ZONE 'Africa/Douala') AT TIME ZONE 'Africa/Douala')`,
+        [vendorId],
+      )
+      return Number(result.rows[0]?.count ?? 0)
     },
 
     async mediaKinds(mediaIds) {

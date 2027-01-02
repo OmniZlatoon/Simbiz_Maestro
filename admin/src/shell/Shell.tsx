@@ -8,6 +8,7 @@ import { usePreferences } from '../lib/prefs.ts'
 import { PERMISSIONS, useCan, useSession, useStaff } from '../lib/session.ts'
 import { Button, Dialog, IconButton } from '../components/ui.tsx'
 import { humanize } from '../lib/format.ts'
+import { watchStackedTables } from '../lib/stacked-tables.ts'
 
 interface NavItem {
   to: string
@@ -37,7 +38,7 @@ const NAV: { heading: string; items: NavItem[] }[] = [
     heading: 'Trust & safety',
     items: [
       { to: '/reports', label: 'Reports', icon: 'alert', permission: PERMISSIONS.moderation, queue: 'open_reports' },
-      { to: '/media', label: 'Media review', icon: 'image', permission: PERMISSIONS.media, queue: 'pending_media' },
+      { to: '/media', label: 'Media', icon: 'image', permission: PERMISSIONS.media },
       { to: '/security', label: 'Security', icon: 'shield', permission: PERMISSIONS.security, queue: 'locked_accounts' },
       { to: '/audit', label: 'Audit log', icon: 'list', permission: PERMISSIONS.audit },
     ],
@@ -47,12 +48,15 @@ const NAV: { heading: string; items: NavItem[] }[] = [
     items: [
       { to: '/stores', label: 'Stores', icon: 'store', permission: PERMISSIONS.stores, queue: 'pending_stores' },
       { to: '/catalogue', label: 'Categories', icon: 'layers', permission: PERMISSIONS.catalogue },
+      { to: '/boosts', label: 'Boosts', icon: 'megaphone', permission: PERMISSIONS.boosts },
+      { to: '/billing', label: 'Plans & payments', icon: 'tag', permission: PERMISSIONS.billingView },
     ],
   },
   {
     heading: 'Platform',
     items: [
       { to: '/settings', label: 'Settings', icon: 'settings', permission: PERMISSIONS.config },
+      { to: '/legal', label: 'Terms & policies', icon: 'file-text', permission: PERMISSIONS.legal },
       { to: '/ambassadors', label: 'Ambassadors', icon: 'sparkles', permission: PERMISSIONS.staff },
       { to: '/appearance', label: 'Appearance', icon: 'palette' },
       { to: '/account', label: 'My account', icon: 'user' },
@@ -69,6 +73,7 @@ export function Shell() {
   const [menuOpen, setMenuOpen] = useState(false)
   const location = useLocation()
   const menuRef = useRef<HTMLDivElement>(null)
+  const mainRef = useRef<HTMLElement>(null)
   const overview = useQuery({ queryKey: ['overview'], queryFn: fetchOverview, enabled: can(PERMISSIONS.analytics) })
   const queues = overview.data?.queues ?? {}
 
@@ -84,6 +89,12 @@ export function Shell() {
       window.removeEventListener('scroll', onScroll)
       delete root.dataset.scrolled
     }
+  }, [])
+
+  // Phones: list tables become cards, labelled by their column names.
+  useEffect(() => {
+    if (mainRef.current === null) return
+    return watchStackedTables(mainRef.current)
   }, [])
 
   // Close the drawer and menu after navigating.
@@ -189,7 +200,7 @@ export function Shell() {
             )}
           </div>
         </header>
-        <main id="main" className="content" tabIndex={-1}>
+        <main id="main" ref={mainRef} className="content" tabIndex={-1}>
           {!staff.mfa.enabled ? null : staff.mfa.recovery_codes_left <= 2 && (
             <div className="banner" role="status">
               <Icon name="alert" size={18} />

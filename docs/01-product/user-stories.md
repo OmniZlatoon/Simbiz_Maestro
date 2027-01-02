@@ -134,10 +134,12 @@ This document contains user stories (US-XXXX) for the Local Goods Discovery & Ve
 
 ### 2.11 Monetization
 
+> **Sync with SRS v0.2 (2027-01-02).** The Monetization Plan is the leading document (DEC-0064). The product owner replaced its free Starter tier with a 30-day free trial followed by paid Growth or Business plans, paid weekly or monthly through Fapshi Mobile Money (DEC-0067); boosts appear in Sponsored slots (DEC-0066). Rows below that disagree are marked **Superseded** and kept for history. Current requirements: SRS §7.10 and FR-0236–FR-0249 in [traceability.md](../00-governance/traceability.md). Prices and limits remain Proposed (DEC-0006, DEC-0067).
+
 | ID | Title | As | I want to | So that | Acceptance Criteria | Related FR | Priority |
 |----|-------|---|-----------|---------|---------------------|------------|----------|
 | US-0050 | Check listing capacity limits | Vendor | See current product listing allowance and paid tier options | Plan product catalog size | AC-0003 | FR-0030, FR-0089 | Should have |
-| US-0051 | Subscribe to premium plan | Vendor | Subscribe to premium plan for enhanced features | Access premium storefront customization and vendor tools | AC-0003 | FR-0031, FR-0089 | Could have |
+| US-0051 | Subscribe to premium plan | Vendor | Subscribe to premium plan for enhanced features | ~~Access premium storefront customization and vendor tools~~ **Superseded** (DEC-0067): keep the store visible after the trial and get more product spaces and longer reels (FR-0238, FR-0240) | AC-0003 | FR-0031, FR-0089 | Could have |
 | US-0052 | Add featured placement | Vendor | Purchase featured product/store placement | Increase product visibility | AC-0003 | FR-0032, FR-0089 | Could have |
 
 ### 2.12 Administration & Moderation

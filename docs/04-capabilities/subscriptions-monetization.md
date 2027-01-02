@@ -1,5 +1,7 @@
 # Subscriptions & Monetization Capability
 
+> **Superseded (2027-01-02, DEC-0064).** The SiMBBiZ Monetization Plan ([`SIMBBIZ_Monetization_Plan.md`](../../SIMBBIZ_Monetization_Plan.md)) is the leading document. Its plans (Starter, Growth, Business), add-ons, weekly payment option and lapse rule replace the tiers, prices, buyer subscriptions, trials, payment methods and payment-failure suspension below. The requirements are in SRS v0.2 §5.2 and §7.10. This file is kept as history; do not build from §2 or §3.
+
 ## Document Information
 - **Status**: Draft
 - **SRS Version**: v0.1

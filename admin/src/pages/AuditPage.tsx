@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { download, errorMessage, qs } from '../lib/api.ts'
 import { auditFacets, listAudit, type AuditEntry, type AuditFilters } from '../lib/endpoints.ts'
@@ -11,7 +11,12 @@ import { describeAction, describeAudit } from './audit-text.ts'
 
 export default function AuditPage() {
   const toast = useToast()
-  const [filters, setFilters] = useState<AuditFilters>({})
+  const [search] = useSearchParams()
+  // Links from elsewhere in the portal (e.g. Analytics → Billing) open the log filtered: ?action=billing.
+  const [filters, setFilters] = useState<AuditFilters>(() => {
+    const action = search.get('action')
+    return action !== null && /^[a-z_]+(\.[a-z_]*)?$/.test(action) ? { action } : {}
+  })
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = usePageSize()
   const [exporting, setExporting] = useState(false)

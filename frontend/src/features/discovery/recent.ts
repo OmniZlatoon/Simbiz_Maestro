@@ -1,6 +1,9 @@
 /**
  * Recently viewed products — kept on this device only (localStorage), never
- * sent to the server, so no viewing history is shared with vendors (BR-022).
+ * sent to the server as history, so no viewing history is shared with vendors
+ * (BR-022). Before Home shows them, their ids are checked against the public
+ * list (`GET /products?ids=`, not counted as views) so a deleted or hidden
+ * product never shows (DEC-0074).
  */
 
 import type { ProductDetail, ProductListItem } from '../types.ts'
@@ -42,6 +45,38 @@ export function recordRecentlyViewed(product: ProductDetail): void {
   } catch {
     /* storage unavailable */
   }
+}
+
+/** Takes one product (by id or slug) off the list, e.g. after it answered 404 (DEC-0074). */
+export function forgetRecentlyViewed(ref: string): void {
+  const list = readRecentlyViewed()
+  const next = list.filter((item) => item.id !== ref && item.slug !== ref)
+  if (next.length === list.length) return
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify(next))
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/**
+ * Keeps only the products the server still lists, with their current details,
+ * in the order they were viewed (DEC-0074). `ids` are the ones that were checked.
+ */
+export function keepRecentlyViewed(ids: readonly string[], live: readonly ProductListItem[]): ProductListItem[] {
+  const checked = new Set(ids)
+  const byId = new Map(live.map((item) => [item.id, { ...item, sponsored: false }]))
+  const next = readRecentlyViewed().flatMap((item) => {
+    if (!checked.has(item.id)) return [item]
+    const fresh = byId.get(item.id)
+    return fresh === undefined ? [] : [fresh]
+  })
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify(next))
+  } catch {
+    /* storage unavailable */
+  }
+  return next
 }
 
 export function clearRecentlyViewed(): void {

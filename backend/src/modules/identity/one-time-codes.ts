@@ -54,7 +54,8 @@ export type IssueResult =
   | { status: 'unavailable'; channel: CodeChannel }
 
 export type VerifyResult =
-  | { status: 'ok' }
+  /** channel: how the code was sent, so a code by email also proves the address. */
+  | { status: 'ok'; channel: CodeChannel }
   | { status: 'invalid'; attemptsLeft: number }
   | { status: 'expired' }
   | { status: 'locked' }
@@ -157,7 +158,7 @@ export function createOneTimeCodeService(deps: OneTimeCodeServiceDeps) {
         const attemptsLeft = Math.max(0, record.max_attempts - attempts)
         return attemptsLeft === 0 ? { status: 'locked' } : { status: 'invalid', attemptsLeft }
       }
-      return (await security.consumeCode(record.id)) ? { status: 'ok' } : { status: 'expired' }
+      return (await security.consumeCode(record.id)) ? { status: 'ok', channel: record.channel } : { status: 'expired' }
     },
   }
 }

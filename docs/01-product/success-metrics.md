@@ -119,8 +119,8 @@ This document defines the success metrics (SM-XXXX) for the Local Goods Discover
 
 | ID | Metric | Business Objective | Measurement | Target | Cadence | Owner | Status |
 |----|--------|-------------------|-------------|--------|---------|-------|--------|
-| SM-0043 | Vendors exceeding free listing limit | BR-0009 | % of active vendors at > 80% of free allowance | ≥ 15% | Monthly | Product | Proposed |
-| SM-0044 | Premium tier conversion rate | BR-0009 | % of eligible vendors subscribing to premium | ≥ 5% (post-pilot) | Monthly | Product | Proposed |
+| SM-0043 | Vendors exceeding free listing limit | BR-0009 | % of active vendors at > 80% of free allowance (*now:* of their trial or plan product spaces, DEC-0067) | ≥ 15% | Monthly | Product | Proposed |
+| SM-0044 | Premium tier conversion rate | BR-0009 | % of eligible vendors subscribing to premium (*now:* % of vendors who buy Growth or Business by the end of their trial, DEC-0067) | ≥ 5% (post-pilot) | Monthly | Product | Proposed |
 | SM-0045 | Featured placement purchases | BR-0009 | Count of featured product/store purchases per month | ≥ 20 (post-pilot) | Monthly | Product | Proposed |
 | SM-0046 | AI credit packages purchased | BR-0009 | Count of AI generation credit packages sold per month | ≥ 50 (post-pilot) | Monthly | Product | Proposed |
 | SM-0047 | Revenue per active vendor (ARPU) | BR-0009 | Monthly platform revenue / active vendors | > $0 (post-pilot validation) | Monthly | Finance | Proposed |

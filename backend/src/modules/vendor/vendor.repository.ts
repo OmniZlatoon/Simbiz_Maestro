@@ -1,3 +1,5 @@
+import { vendorCoveredSql } from '../../platform/billing/visibility.ts'
+import { liveBoostsAmong } from '../../platform/ranking/boosts.ts'
 import type { Pool, PoolClient } from 'pg'
 import { endActivityOn } from '../../platform/database/end-activity.ts'
 import { insertNotification, type NotificationInput } from '../../platform/notifications.ts'
@@ -295,6 +297,10 @@ function mapAdminStoreRow(row: Record<string, unknown>): AdminStoreItem {
 export interface VendorRepository {
   findVendorByUserId(userId: string): Promise<VendorRecord | null>
   findVendorById(vendorId: string): Promise<VendorRecord | null>
+  /** True while the vendor's trial or paid plan covers now (DEC-0067). */
+  vendorIsCovered(vendorId: string): Promise<boolean>
+  /** True while the store has a live boost: labelled "Sponsored" (FR-BILL-011). */
+  storeIsBoosted(storeId: string): Promise<boolean>
   /**
    * Creates the vendor row, grants the reference `vendor` role (idempotent),
    * and creates the main store draft — all in one transaction. Returns both ids.
@@ -381,6 +387,18 @@ export function createVendorRepository(pool: Pick<Pool, 'query' | 'connect'>): V
       )
       const row = result.rows[0]
       return row === undefined ? null : mapVendorRow(row)
+    },
+
+    async vendorIsCovered(vendorId) {
+      const result = await pool.query<{ covered: boolean }>(
+        `SELECT ${vendorCoveredSql('$1::uuid')} AS covered`,
+        [vendorId],
+      )
+      return result.rows[0]?.covered === true
+    },
+
+    async storeIsBoosted(storeId) {
+      return (await liveBoostsAmong(pool, 'store', [storeId])).has(storeId)
     },
 
     async createVendorWithMainStore(input) {

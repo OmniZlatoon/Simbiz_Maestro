@@ -45,6 +45,7 @@ export function StoreFollowTile({ store, following }: { store: StoreListItem; fo
         </span>
         <span className="stile__name">{store.name}</span>
         <span className="stile__handle">{handle}</span>
+        {store.sponsored ? <span className="sponsored-tag">Sponsored</span> : null}
       </Link>
       {isOwner ? (
         <Link to={href} className="stile__btn stile__btn--quiet">Your store</Link>

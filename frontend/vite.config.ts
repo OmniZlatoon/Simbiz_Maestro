@@ -20,7 +20,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'SiMBBiZ — Local stores, one place',
+        name: 'SiMBBiZ',
         short_name: 'SiMBBiZ',
         description:
           'Discover products from local stores. Browse, follow your favourite stores and contact vendors directly.',

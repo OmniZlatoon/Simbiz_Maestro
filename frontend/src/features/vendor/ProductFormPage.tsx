@@ -29,6 +29,7 @@ import { useToast } from '../../components/toast-context.ts'
 import { ApiError } from '../../app/api.ts'
 import { useVendor } from '../../app/vendor-context.ts'
 import { queryClient } from '../../app/query.ts'
+import { dropProduct, refreshProductLists } from '../catalogue/product-cache.ts'
 import { DropZone, UploadTile } from '../social/MediaPickers.tsx'
 import { IMAGE_TYPES, useMediaUploads } from '../social/use-media-uploads.ts'
 import {
@@ -77,7 +78,7 @@ const COPY = {
     'Only physical goods can be listed — service offerings are not supported. Categories are limited to physical-goods categories.',
   categoryNotAllowed:
     'That category cannot be used for product listings. Choose an active physical-goods category.',
-  slug: 'Custom slug (optional)',
+  slug: 'Custom slug',
   slugHint: 'Auto-generated from the name when empty.',
   availability: 'Availability',
   attributesSection: 'Category attributes',
@@ -116,8 +117,8 @@ const AVAILABILITIES = Object.keys(AVAILABILITY_LABELS) as Availability[]
 
 function invalidateStudio() {
   void queryClient.invalidateQueries({ queryKey: ['vendor'] })
-  void queryClient.invalidateQueries({ queryKey: ['products'] })
-  void queryClient.invalidateQueries({ queryKey: ['collection'] })
+  // Every public list (feeds, store page, saved, recently viewed) refreshes (DEC-0074).
+  refreshProductLists(queryClient)
 }
 
 function statusNote(status: ProductStatus): string | null {
@@ -320,6 +321,8 @@ export function ProductFormPage() {
         ? await publishVendorProduct(product.id)
         : await unpublishVendorProduct(product.id)
       setProduct({ ...product, ...updated })
+      // No longer public: it leaves the lists at once.
+      if (action === 'unpublish') dropProduct(queryClient, product.id, product.slug)
       invalidateStudio()
       toast(action === 'publish' ? 'Status updated.' : 'Product unpublished.', 'success')
     } catch (err) {
@@ -335,6 +338,7 @@ export function ProductFormPage() {
     try {
       await deleteVendorProduct(product.id)
       toast('Product deleted.', 'success')
+      dropProduct(queryClient, product.id, product.slug)
       invalidateStudio()
       navigate('/vendor/products', { replace: true })
     } catch (err) {

@@ -1,4 +1,8 @@
 import type { Pool } from 'pg'
+import { vendorCoveredSql } from '../../platform/billing/visibility.ts'
+
+/** Stores are public only while the vendor's trial or plan covers now (DEC-0067). */
+const VENDOR_COVERED = vendorCoveredSql('v.id')
 
 /**
  * Data access for the discovery module (T7: public read models).
@@ -21,7 +25,8 @@ import type { Pool } from 'pg'
  * only. Query text, user identity, IP, and session data are never stored.
  */
 
-export type ProductSort = 'newest' | 'price_asc' | 'price_desc' | 'popular' | 'popular_placeholder'
+/** `for_you` is the discovery pipeline (DEC-0065); the controller orders it, SQL falls back to newest. */
+export type ProductSort = 'newest' | 'price_asc' | 'price_desc' | 'popular' | 'popular_placeholder' | 'for_you'
 export type SearchType = 'products' | 'stores' | 'all'
 export type CollectionKind = 'new' | 'trending'
 
@@ -44,6 +49,13 @@ export interface PublicProductFilters {
   sort: ProductSort
   page: number
   limit: number
+}
+
+/** An item as the discovery pipeline sees it (DEC-0065). For stores, store_id is the store itself. */
+export interface FeedCandidateRow {
+  id: string
+  store_id: string
+  category_id: string | null
 }
 
 export interface PublicProductRow {
@@ -157,7 +169,7 @@ const PRODUCT_FROM = `
   JOIN vendors v
     ON v.id = s.vendor_id
    AND v.deleted_at IS NULL
-   AND v.status = 'active'
+   AND v.status = 'active' AND ${VENDOR_COVERED}
   LEFT JOIN media_assets logo
     ON logo.id = s.logo_media_id
    AND logo.status = 'approved'
@@ -379,6 +391,14 @@ export interface DiscoveryRepository {
   listCollectionProducts(kind: CollectionKind, limit: number): Promise<PublicProductRow[]>
   /** Public store directory (main stores; sub-stores behind feature.substores). */
   listPublicStores(options: { sort: 'popular' | 'new'; page: number; limit: number }): Promise<{ items: PublicStoreListRow[]; total: number }>
+  /** Pipeline candidates (DEC-0065): every public product matching the filters, newest first, at most `limit`. */
+  listProductCandidates(filters: PublicProductFilters, limit: number): Promise<FeedCandidateRow[]>
+  /** Public products by id, in the order given; ids that are not public are left out. */
+  listPublicProductsByIds(ids: string[]): Promise<PublicProductRow[]>
+  /** Pipeline candidates: every store in the public directory, newest first, at most `limit`. */
+  listStoreCandidates(limit: number): Promise<FeedCandidateRow[]>
+  /** Directory stores by id, in the order given; ids that are not public are left out. */
+  listPublicStoresByIds(ids: string[]): Promise<PublicStoreListRow[]>
   /** Resolves a category slug to its id when it is publicly listable
    * (active, physical-goods, not services). Used for metrics bucketing. */
   findPublicCategoryIdBySlug(slug: string): Promise<string | null>
@@ -392,6 +412,24 @@ export interface DiscoveryRepository {
   /** Fire-and-forget aggregate counter (date + category + counters only). */
   recordDiscoveryMetric(categoryId: string | null, noResult: boolean): Promise<void>
 }
+
+/** Public store directory: active, published stores of active vendors; $1 = sub-stores allowed. */
+const STORE_DIRECTORY_FROM = `
+  FROM stores s
+  JOIN vendors v ON v.id = s.vendor_id AND v.deleted_at IS NULL AND v.status = 'active' AND ${VENDOR_COVERED}
+  LEFT JOIN media_assets logo
+    ON logo.id = s.logo_media_id AND logo.status = 'approved' AND logo.deleted_at IS NULL
+  WHERE s.deleted_at IS NULL AND s.status = 'active' AND s.visibility = 'published'
+    AND (s.is_main OR $1::boolean)`
+
+const STORE_DIRECTORY_SELECT = `
+  SELECT s.id, s.slug, s.name, s.description, s.is_main, s.created_at, s.city, s.area,
+         logo.secure_url AS logo_url,
+         (SELECT count(*) FROM products p
+           WHERE p.store_id = s.id AND p.status = 'published' AND p.deleted_at IS NULL) AS published_product_count,
+         (SELECT count(*) FROM follows f
+           WHERE f.store_id = s.id AND f.deleted_at IS NULL) AS follower_count
+  ${STORE_DIRECTORY_FROM}`
 
 export function createDiscoveryRepository(pool: Pick<Pool, 'query'>): DiscoveryRepository {
   /** Appends filter clauses to `clauses`/`params`; returns the placeholder
@@ -486,6 +524,56 @@ export function createDiscoveryRepository(pool: Pick<Pool, 'query'>): DiscoveryR
     }
   }
 
+  /** Category and store slugs must resolve publicly; otherwise the list is empty, not an error. */
+  async function passesSlugGates(filters: PublicProductFilters): Promise<boolean> {
+    // Unresolvable public slugs produce an empty page, not an error.
+    if (filters.categorySlug !== undefined) {
+      const category = await pool.query<{ id: string }>(
+        `SELECT id FROM categories
+         WHERE slug = $1 AND is_active AND is_physical_goods AND NOT allows_services
+         LIMIT 1`,
+        [filters.categorySlug],
+      )
+      if (category.rows[0] === undefined) return false
+    }
+    if (filters.storeSlug !== undefined) {
+      const store = await pool.query<{ id: string; is_main: boolean }>(
+        `SELECT s.id, s.is_main FROM stores s
+         JOIN vendors v ON v.id = s.vendor_id AND v.deleted_at IS NULL AND v.status = 'active' AND ${VENDOR_COVERED}
+         WHERE s.slug = $1 AND s.deleted_at IS NULL AND s.status = 'active' AND s.visibility = 'published'
+         LIMIT 1`,
+        [filters.storeSlug],
+      )
+      const row = store.rows[0]
+      if (row === undefined) return false
+      // Same sub-store gate as the public store endpoints (feature.substores).
+      if (!row.is_main) {
+        const flag = await pool.query<{ value: unknown }>(
+          `SELECT value FROM platform_config WHERE key = 'feature.substores' LIMIT 1`,
+        )
+        if (flag.rows[0]?.value !== true) return false
+      }
+    }
+    return true
+  }
+
+  /** Sub-stores join the public directory only behind feature.substores. */
+  async function substoresEnabled(): Promise<boolean> {
+    const result = await pool.query<{ value: unknown }>(
+      `SELECT value FROM platform_config WHERE key = 'feature.substores' LIMIT 1`,
+    )
+    return result.rows[0]?.value === true
+  }
+
+  function mapStoreListRow(row: Record<string, unknown>): PublicStoreListRow {
+    return {
+      ...mapStoreSearchRow(row),
+      follower_count: Number(row.follower_count ?? 0),
+      city: (row.city as string | null) ?? null,
+      area: (row.area as string | null) ?? null,
+    }
+  }
+
   async function runProductQuery(
     filters: PublicProductFilters,
   ): Promise<{ items: PublicProductRow[]; total: number }> {
@@ -515,35 +603,34 @@ export function createDiscoveryRepository(pool: Pick<Pool, 'query'>): DiscoveryR
 
   return {
     async listPublicProducts(filters) {
-      // Unresolvable public slugs produce an empty page, not an error.
-      if (filters.categorySlug !== undefined) {
-        const category = await pool.query<{ id: string }>(
-          `SELECT id FROM categories
-           WHERE slug = $1 AND is_active AND is_physical_goods AND NOT allows_services
-           LIMIT 1`,
-          [filters.categorySlug],
-        )
-        if (category.rows[0] === undefined) return { items: [], total: 0 }
-      }
-      if (filters.storeSlug !== undefined) {
-        const store = await pool.query<{ id: string; is_main: boolean }>(
-          `SELECT s.id, s.is_main FROM stores s
-           JOIN vendors v ON v.id = s.vendor_id AND v.deleted_at IS NULL AND v.status = 'active'
-           WHERE s.slug = $1 AND s.deleted_at IS NULL AND s.status = 'active' AND s.visibility = 'published'
-           LIMIT 1`,
-          [filters.storeSlug],
-        )
-        const row = store.rows[0]
-        if (row === undefined) return { items: [], total: 0 }
-        // Same sub-store gate as the public store endpoints (feature.substores).
-        if (!row.is_main) {
-          const flag = await pool.query<{ value: unknown }>(
-            `SELECT value FROM platform_config WHERE key = 'feature.substores' LIMIT 1`,
-          )
-          if (flag.rows[0]?.value !== true) return { items: [], total: 0 }
-        }
-      }
+      if (!(await passesSlugGates(filters))) return { items: [], total: 0 }
       return runProductQuery(filters)
+    },
+
+    async listProductCandidates(filters, limit) {
+      if (!(await passesSlugGates(filters))) return []
+      const clauses: string[] = []
+      const params: unknown[] = []
+      buildProductFilters(filters, clauses, params)
+      if (filters.attributes !== undefined) buildAttributeFilters(filters.attributes, clauses, params)
+      const where = clauses.length === 0 ? '' : `AND ${clauses.join('\n    AND ')}`
+      const result = await pool.query<FeedCandidateRow>(
+        `SELECT p.id, p.store_id, p.category_id ${PRODUCT_FROM} ${where}
+         ORDER BY p.published_at DESC NULLS LAST, p.created_at DESC, p.id ASC
+         LIMIT $${params.length + 1}`,
+        [...params, limit],
+      )
+      return result.rows
+    },
+
+    async listPublicProductsByIds(ids) {
+      if (ids.length === 0) return []
+      const result = await pool.query<Record<string, unknown>>(
+        `${PRODUCT_SELECT} AND p.id = ANY($1::uuid[])`,
+        [ids],
+      )
+      const byId = new Map(result.rows.map((row) => [row.id as string, mapProductRow(row)]))
+      return ids.map((id) => byId.get(id)).filter((row): row is PublicProductRow => row !== undefined)
     },
 
     async findPublicProductBySlugOrId(ref) {
@@ -640,7 +727,7 @@ export function createDiscoveryRepository(pool: Pick<Pool, 'query'>): DiscoveryR
                 (SELECT count(*) FROM products p
                   WHERE p.store_id = s.id AND p.status = 'published' AND p.deleted_at IS NULL) AS published_product_count
          FROM stores s
-         JOIN vendors v ON v.id = s.vendor_id AND v.deleted_at IS NULL AND v.status = 'active'
+         JOIN vendors v ON v.id = s.vendor_id AND v.deleted_at IS NULL AND v.status = 'active' AND ${VENDOR_COVERED}
          LEFT JOIN media_assets banner
            ON banner.id = s.banner_media_id AND banner.status = 'approved'
           AND banner.deleted_at IS NULL AND banner.kind = 'image'
@@ -671,7 +758,7 @@ export function createDiscoveryRepository(pool: Pick<Pool, 'query'>): DiscoveryR
       const result = await pool.query<Record<string, unknown>>(
         `SELECT s.id, s.slug, s.name, s.is_main, s.category_id
          FROM stores s
-         JOIN vendors v ON v.id = s.vendor_id AND v.deleted_at IS NULL AND v.status = 'active'
+         JOIN vendors v ON v.id = s.vendor_id AND v.deleted_at IS NULL AND v.status = 'active' AND ${VENDOR_COVERED}
          WHERE s.slug = $1 AND s.deleted_at IS NULL AND s.status = 'active' AND s.visibility = 'published'
          LIMIT 1`,
         [slug],
@@ -723,7 +810,7 @@ export function createDiscoveryRepository(pool: Pick<Pool, 'query'>): DiscoveryR
         )`
       const from = `
         FROM stores s
-        JOIN vendors v ON v.id = s.vendor_id AND v.deleted_at IS NULL AND v.status = 'active'
+        JOIN vendors v ON v.id = s.vendor_id AND v.deleted_at IS NULL AND v.status = 'active' AND ${VENDOR_COVERED}
         LEFT JOIN media_assets logo
           ON logo.id = s.logo_media_id AND logo.status = 'approved' AND logo.deleted_at IS NULL
         WHERE s.deleted_at IS NULL AND s.status = 'active' AND s.visibility = 'published'
@@ -778,42 +865,41 @@ export function createDiscoveryRepository(pool: Pick<Pool, 'query'>): DiscoveryR
     },
 
     async listPublicStores(options) {
-      const substoresEnabled = await pool.query<{ value: unknown }>(
-        `SELECT value FROM platform_config WHERE key = 'feature.substores' LIMIT 1`,
-      )
-      const substores = substoresEnabled.rows[0]?.value === true
-      const from = `
-        FROM stores s
-        JOIN vendors v ON v.id = s.vendor_id AND v.deleted_at IS NULL AND v.status = 'active'
-        LEFT JOIN media_assets logo
-          ON logo.id = s.logo_media_id AND logo.status = 'approved' AND logo.deleted_at IS NULL
-        WHERE s.deleted_at IS NULL AND s.status = 'active' AND s.visibility = 'published'
-          AND (s.is_main OR $1::boolean)`
-      const countResult = await pool.query<{ count: string }>(`SELECT count(*)::text AS count ${from}`, [substores])
+      const substores = await substoresEnabled()
+      const countResult = await pool.query<{ count: string }>(`SELECT count(*)::text AS count ${STORE_DIRECTORY_FROM}`, [substores])
       const order = options.sort === 'popular'
         ? 'ORDER BY follower_count DESC, published_product_count DESC, s.created_at DESC, s.id ASC'
         : 'ORDER BY s.created_at DESC, s.id ASC'
       const itemsResult = await pool.query<Record<string, unknown>>(
-        `SELECT s.id, s.slug, s.name, s.description, s.is_main, s.created_at, s.city, s.area,
-                logo.secure_url AS logo_url,
-                (SELECT count(*) FROM products p
-                  WHERE p.store_id = s.id AND p.status = 'published' AND p.deleted_at IS NULL) AS published_product_count,
-                (SELECT count(*) FROM follows f
-                  WHERE f.store_id = s.id AND f.deleted_at IS NULL) AS follower_count
-         ${from}
+        `${STORE_DIRECTORY_SELECT}
          ${order}
          LIMIT $2 OFFSET $3`,
         [substores, options.limit, (options.page - 1) * options.limit],
       )
       return {
-        items: itemsResult.rows.map((row) => ({
-          ...mapStoreSearchRow(row),
-          follower_count: Number(row.follower_count ?? 0),
-          city: (row.city as string | null) ?? null,
-          area: (row.area as string | null) ?? null,
-        })),
+        items: itemsResult.rows.map(mapStoreListRow),
         total: Number(countResult.rows[0]?.count ?? 0),
       }
+    },
+
+    async listStoreCandidates(limit) {
+      const result = await pool.query<FeedCandidateRow>(
+        `SELECT s.id, s.id AS store_id, s.category_id ${STORE_DIRECTORY_FROM}
+         ORDER BY s.created_at DESC, s.id ASC
+         LIMIT $2`,
+        [await substoresEnabled(), limit],
+      )
+      return result.rows
+    },
+
+    async listPublicStoresByIds(ids) {
+      if (ids.length === 0) return []
+      const result = await pool.query<Record<string, unknown>>(
+        `${STORE_DIRECTORY_SELECT} AND s.id = ANY($2::uuid[])`,
+        [await substoresEnabled(), ids],
+      )
+      const byId = new Map(result.rows.map((row) => [row.id as string, mapStoreListRow(row)]))
+      return ids.map((id) => byId.get(id)).filter((row): row is PublicStoreListRow => row !== undefined)
     },
 
     async findPublicCategoryIdBySlug(slug) {

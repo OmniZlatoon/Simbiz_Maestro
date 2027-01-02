@@ -27,11 +27,13 @@
 > for comments, product reviews, and store reviews via `POST /reports`, with
 > rate limiting, self-report prevention, audit records, and report dialogs.
 > Deferred: review helpful endpoints, vendor review replies (§7), review sorting beyond newest,
-> photo reviews, and the user-facing notification-preference management UI.
-> Notification delivery already honors `user_profiles.notification_preferences`
-> (migration `0014`): `{"in_app": false}` disables in-app notifications and
-> `disabled_types` mutes specific types; vendor-owner follower/review/comment
-> notifications are emitted deduped per recipient+target+UTC day.
+> photo reviews.
+> Notification delivery honors `user_profiles.notification_preferences`
+> (migration `0014`; email channel added by DEC-0075, migration `0035`):
+> `in_app` / `email` switch a channel off, and `disabled_types` /
+> `email_disabled_types` mute single types per channel. People manage them in
+> Profile > Notifications. Vendor-owner follower/review/comment notifications
+> are emitted deduped per recipient+target+UTC day.
 
 ---
 

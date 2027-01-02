@@ -1,156 +1,123 @@
 /**
- * Google sign-in UI (DEC-0043): the Google-branded button, the "confirm on
- * your other device" screen shown after a first Google sign-up, and the page
- * the other device opens to pick the matching number.
+ * "Sign in with Google" and "Sign up with Google" (DEC-0078). Firebase gets
+ * ready when the screen opens; the click opens Google's window at once. A
+ * Google account with no SiMBBiZ account is offered sign-up; sign-up creates
+ * the account straight away.
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError } from '../../app/api.ts'
+import { useAuth } from '../../app/auth-context.ts'
 import {
-  GOOGLE_SIGN_IN_AVAILABLE,
-  GoogleSignInCancelled,
-  completeGoogleChallenge,
-  getGoogleIdToken,
+  GOOGLE_CONFIGURED,
+  GoogleCancelled,
   googleAuthenticate,
-  googleChallengeStatus,
-  type GoogleChallenge,
+  googleIdToken,
+  googleReady,
+  prepareGoogle,
+  type GoogleIntent,
   type GoogleSignedIn,
 } from '../../app/google.ts'
-import { Button } from '../../components/Button.tsx'
-import { MatchResult, NumberMatchWait } from './NumberMatch.tsx'
-import { clock, errorText, useMatchWatch } from './number-match.ts'
-import { useGoogleSignInReady } from './useGoogleSignInReady.ts'
+import { GoogleMark } from './AuthScreen.tsx'
 
-/** Google's standard multi-colour "G". */
-function GoogleMark() {
-  return (
-    <svg className="google-btn__mark" viewBox="0 0 48 48" width="20" height="20" aria-hidden="true" focusable="false">
-      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-    </svg>
-  )
+const COPY = {
+  notSetUp: 'Google sign-in is not set up on this site yet. Use your email for now.',
+  preparing: 'Getting Google ready…',
+  working: 'Signing you in…',
+  notFound: 'No SiMBBiZ account uses this Google account yet.',
+  signUpInstead: 'Sign up with Google',
+  generic: 'Google sign-in did not finish. Please try again.',
+} as const
+
+function messageOf(error: unknown): { text: string; notFound: boolean } {
+  if (error instanceof ApiError) {
+    if (error.code === 'ACCOUNT_NOT_FOUND') return { text: COPY.notFound, notFound: true }
+    return { text: error.message || COPY.generic, notFound: false }
+  }
+  return { text: error instanceof Error && error.message !== '' ? error.message : COPY.generic, notFound: false }
 }
 
-/** Button styled to Google's sign-in branding (light and dark variants follow the theme). */
-export function GoogleButton({ label, busy = false, disabled = false, onClick }: { label: string; busy?: boolean; disabled?: boolean; onClick: () => void }) {
-  return (
-    <button type="button" className="google-btn" onClick={onClick} disabled={disabled || busy} aria-busy={busy || undefined}>
-      {busy ? <span className="google-btn__spinner" aria-hidden="true" /> : <GoogleMark />}
-      <span>{busy ? 'Waiting for Google…' : label}</span>
-    </button>
-  )
-}
-
-/**
- * The Google button plus its API call. Calls onSignedIn with tokens, or
- * onChallenge when a first sign-up needs the second-device check.
- */
-export function GoogleAuthButton({ intent, locale = 'en', onSignedIn, onChallenge }: {
-  intent: 'sign_in' | 'sign_up'
-  locale?: 'en' | 'fr'
-  onSignedIn: (result: GoogleSignedIn) => Promise<void> | void
-  onChallenge?: (challenge: GoogleChallenge) => void
+export function GoogleButton({
+  intent,
+  label,
+  onSignedIn,
+  signUpState,
+}: {
+  intent: GoogleIntent
+  label: string
+  /** Called once the SiMBBiZ session is in place. */
+  onSignedIn: (result: GoogleSignedIn) => void
+  /** Router state to carry to the sign-up screen (where to go afterwards). */
+  signUpState?: unknown
 }) {
+  const { adoptTokens } = useAuth()
+  const noteId = useId()
+  const [ready, setReady] = useState(googleReady)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<{ message: string; notFound: boolean } | null>(null)
-  const authPreparation = useGoogleSignInReady()
+  const [problem, setProblem] = useState<{ text: string; notFound: boolean } | null>(null)
 
-  if (!GOOGLE_SIGN_IN_AVAILABLE) return null
+  useEffect(() => {
+    if (!GOOGLE_CONFIGURED) return
+    let live = true
+    prepareGoogle()
+      .then(() => { if (live) setReady(true) })
+      .catch((error: unknown) => { if (live) setProblem(messageOf(error)) })
+    return () => { live = false }
+  }, [])
 
-  const start = async () => {
-    setError(null)
+  if (!GOOGLE_CONFIGURED) {
+    return (
+      <div className="google-auth google-auth--inactive">
+        <button type="button" className="google-btn" disabled aria-describedby={noteId}>
+          <GoogleMark />
+          <span>{label}</span>
+        </button>
+        <p className="google-auth__note" id={noteId}>{COPY.notSetUp}</p>
+      </div>
+    )
+  }
+
+  const start = () => {
+    if (busy) return
+    setProblem(null)
+    // Nothing is awaited before the window opens: it must stay inside the click.
+    const opening = googleIdToken()
     setBusy(true)
-    try {
-      const idToken = await getGoogleIdToken()
-      const result = await googleAuthenticate(idToken, intent, locale)
-      if (result.status === 'confirmation_required') {
-        onChallenge?.(result.challenge)
-      } else {
-        await onSignedIn(result)
-      }
-    } catch (caught) {
-      if (!(caught instanceof GoogleSignInCancelled)) {
-        setError({ message: errorText(caught), notFound: caught instanceof ApiError && caught.code === 'ACCOUNT_NOT_FOUND' })
-      }
-    } finally {
-      setBusy(false)
-    }
+    void opening
+      .then(async (idToken) => {
+        const result = await googleAuthenticate(idToken, intent)
+        await adoptTokens(result.tokens)
+        onSignedIn(result)
+      })
+      .catch((error: unknown) => {
+        setBusy(false)
+        if (error instanceof GoogleCancelled) return
+        setProblem(messageOf(error))
+      })
   }
 
   return (
     <div className="google-auth">
-      <GoogleButton label={intent === 'sign_up' ? 'Sign up with Google' : 'Sign in with Google'} busy={busy} disabled={!authPreparation.ready} onClick={() => void start()} />
-      {authPreparation.error ? <p className="field__error" role="alert">{authPreparation.error}</p> : null}
-      {error ? (
-        <p className="field__error" role="alert">
-          {error.message}{' '}
-          {error.notFound ? <Link to="/auth/sign-up">Create an account</Link> : null}
+      <button
+        type="button"
+        className="google-btn"
+        onClick={start}
+        disabled={!ready || busy}
+        aria-busy={busy || !ready}
+        aria-describedby={problem !== null ? noteId : undefined}
+      >
+        {busy ? <span className="google-btn__spinner" aria-hidden="true" /> : <GoogleMark />}
+        <span>{busy ? COPY.working : ready ? label : COPY.preparing}</span>
+      </button>
+      {problem !== null ? (
+        <p className="google-auth__error" id={noteId} role="alert">
+          {problem.text}
+          {problem.notFound && intent === 'sign_in' ? (
+            <> <Link to="/auth/sign-up" state={signUpState}>{COPY.signUpInstead}</Link></>
+          ) : null}
         </p>
       ) : null}
     </div>
-  )
-}
-
-/** Shown on the new device after a first Google sign-up. */
-export function GoogleSignUpWaiting({ challenge, onSignedIn, onCancel }: {
-  challenge: GoogleChallenge
-  onSignedIn: (result: GoogleSignedIn) => Promise<void> | void
-  onCancel: () => void
-}) {
-  const [qr, setQr] = useState<string | null>(null)
-  const link = `${window.location.origin}${challenge.confirm_path}`
-  const poll = useCallback((signal: AbortSignal) => googleChallengeStatus(challenge, signal), [challenge])
-  const finish = useCallback(async () => { await onSignedIn(await completeGoogleChallenge(challenge, false)) }, [challenge, onSignedIn])
-  const watch = useMatchWatch({ poll, finish, initialSeconds: challenge.expires_in_seconds })
-
-  useEffect(() => {
-    let cancelled = false
-    // Loaded only on this screen, to keep it out of the main bundle.
-    import('qrcode')
-      .then(({ default: QRCode }) => QRCode.toDataURL(link, { margin: 1, width: 192, errorCorrectionLevel: 'M' }))
-      .then((url) => { if (!cancelled) setQr(url) })
-      .catch(() => { /* the link text still works */ })
-    return () => { cancelled = true }
-  }, [link])
-
-  if (watch.state === 'denied' || watch.state === 'expired' || watch.state === 'error') {
-    return (
-      <MatchResult
-        title={watch.state === 'denied' ? 'Sign-up stopped' : watch.state === 'expired' ? 'This request expired' : 'Something went wrong'}
-        subtitle={watch.state === 'denied'
-          ? 'The number picked on your other device did not match. Nothing was created.'
-          : watch.state === 'expired' ? 'Nothing was created. Start again to sign up with Google.' : (watch.error ?? 'Please try again.')}
-      >
-        <Button size="lg" block onClick={onCancel}>Start again</Button>
-      </MatchResult>
-    )
-  }
-
-  const finishing = watch.state === 'finishing'
-  return (
-    <NumberMatchWait
-      title="Confirm on your other device"
-      subtitle={`Signing up as ${challenge.email}. This keeps someone else from creating an account with your Google account.`}
-      number={challenge.number}
-      steps={[
-        'On a phone or computer where you use the same Google account, open the link below or scan the code.',
-        <>Sign in with Google there and tap <strong>{challenge.number}</strong>.</>,
-      ]}
-      status={finishing ? 'Finishing…' : `Waiting for your other device · ${clock(watch.secondsLeft)}`}
-      actions={(
-        <>
-          <Button variant="secondary" size="lg" block loading={finishing} onClick={() => void watch.run(async () => { await onSignedIn(await completeGoogleChallenge(challenge, true)) })}>
-            I only have this device
-          </Button>
-          <Button variant="ghost" block disabled={finishing} onClick={onCancel}>Cancel</Button>
-        </>
-      )}
-    >
-      {qr ? <img className="google-wait__qr" src={qr} width={192} height={192} alt="QR code for the confirmation link" /> : null}
-      <a className="google-wait__link" href={link} target="_blank" rel="noreferrer noopener">{link}</a>
-    </NumberMatchWait>
   )
 }

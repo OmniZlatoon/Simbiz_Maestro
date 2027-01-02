@@ -1,10 +1,26 @@
 export type NodeEnv = 'development' | 'test' | 'production'
 
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { parseFapshiConfig, type FapshiConfig } from '../payments/fapshi.ts'
 import type { WhatsAppSettings } from '../messaging/whatsapp.ts'
 
-/** Development convenience: the key file kept (git-ignored) next to the backend. */
-const DEV_FIREBASE_SERVICE_ACCOUNT = 'firebase-admin/firebaseConfig.json'
+/** Development convenience: the Firebase key file kept (git-ignored) next to the backend, read for its project id only. */
+const DEV_FIREBASE_KEY_FILE = 'firebase-admin/firebaseConfig.json'
+const FIREBASE_PROJECT_ID_PATTERN = /^[a-z][a-z0-9-]{4,38}[a-z0-9]$/
+
+/** The project id of the development key file, or undefined; never reads anything else from it. */
+function devFirebaseProjectId(): string | undefined {
+  const path = resolve(process.cwd(), DEV_FIREBASE_KEY_FILE)
+  if (!existsSync(path)) return undefined
+  try {
+    const parsed = JSON.parse(readFileSync(path, 'utf8')) as { project_id?: unknown }
+    return typeof parsed.project_id === 'string' && FIREBASE_PROJECT_ID_PATTERN.test(parsed.project_id) ? parsed.project_id : undefined
+  } catch {
+    return undefined
+  }
+}
+
 
 export interface AppConfig {
   nodeEnv: NodeEnv
@@ -35,7 +51,6 @@ export interface AppConfig {
    * to false — production moderation is required before media can attach to
    * products.
    */
-  mediaAutoApprove?: boolean
   /**
    * Mounts /api-docs (Swagger UI) and /openapi.json. Defaults to enabled
    * outside production; set API_DOCS_ENABLED=true/false to override.
@@ -134,21 +149,34 @@ export interface AppConfig {
    */
   defaultTimeZone: string
   /**
+   * NOTIFICATION_EMAILS=true: send notifications by email as well as in the
+   * app (DEC-0075), through EMAIL_DELIVERY. Off unless set, so a development
+   * machine never mails real people by accident.
+   */
+  notificationEmails: boolean
+  /**
+   * FIREBASE_PROJECT_ID: the Firebase project whose ID tokens Google sign-in
+   * accepts (DEC-0078). Google sign-in answers 503 without it. In development
+   * it falls back to the project id in backend/firebase-admin/firebaseConfig.json.
+   */
+  firebaseProjectId?: string
+  /**
    * WhatsApp Cloud API for one-time codes and its delivery-status webhook
    * (DEC-0042). Present only when every required WHATSAPP_* value is set;
    * otherwise the WhatsApp channel stays off.
    */
   whatsapp?: WhatsAppSettings
-  /**
-   * FIREBASE_SERVICE_ACCOUNT_PATH: Firebase service-account key used to verify
-   * Google sign-in tokens (DEC-0043). Without it Google sign-in answers 503.
-   * In development only, firebase-admin/firebaseConfig.json is used when present.
-   */
-  firebaseServiceAccountPath?: string
-  /** FIREBASE_SERVICE_ACCOUNT_JSON: service-account key stored as a secret environment variable. */
-  firebaseServiceAccountJson?: string
   /** CRON_SECRET: bearer credential for protected scheduled maintenance endpoints. */
   cronSecret?: string
+  /**
+   * Fapshi payments for store plans and add-ons (DEC-0067): FAPSHI_BASE_URL,
+   * FAPSHI_API_USER and FAPSHI_API_KEY (API_USER / API_SECRET are read when
+   * those are unset), FAPSHI_WEBHOOK_SECRET. The live service also needs
+   * FAPSHI_ALLOW_LIVE=true. Absent or unsafe settings leave payments off.
+   */
+  fapshi?: FapshiConfig
+  /** Why payments are off although Fapshi settings were given. */
+  fapshiConfigError?: string
 }
 
 export type Environment = Record<string, string | undefined>
@@ -467,6 +495,7 @@ export function loadConfig(environment: Environment = process.env): AppConfig {
   const corsAllowedOrigins = parseCorsOrigins(environment.CORS_ALLOWED_ORIGINS, errors)
   const trustProxy = parseTrustProxy(environment.TRUST_PROXY, errors)
   const corsAllowNgrok = parseBooleanFlag('CORS_ALLOW_NGROK', environment.CORS_ALLOW_NGROK, errors) ?? false
+  const notificationEmails = parseBooleanFlag('NOTIFICATION_EMAILS', environment.NOTIFICATION_EMAILS, errors) ?? false
   const ngrokApiUrls = parseNgrokApiUrls(environment.NGROK_API_URL, errors)
   const mfaEncryptionKey = parseEncryptionKey(environment.MFA_ENCRYPTION_KEY, errors)
   const adminAccessTokenTtlSeconds = parseTtlSeconds('ADMIN_ACCESS_TOKEN_TTL', environment.ADMIN_ACCESS_TOKEN_TTL, errors)
@@ -491,9 +520,10 @@ export function loadConfig(environment: Environment = process.env): AppConfig {
   const defaultTimeZone = optionalString('DEFAULT_TIME_ZONE', environment.DEFAULT_TIME_ZONE) ?? 'Africa/Douala'
   if (!isTimeZone(defaultTimeZone)) errors.push('DEFAULT_TIME_ZONE must be an IANA time zone such as Africa/Douala.')
   const whatsapp = parseWhatsApp(environment, errors)
-  const firebaseServiceAccountPath = optionalString('FIREBASE_SERVICE_ACCOUNT_PATH', environment.FIREBASE_SERVICE_ACCOUNT_PATH)
-    ?? (rawNodeEnv === 'development' && existsSync(DEV_FIREBASE_SERVICE_ACCOUNT) ? DEV_FIREBASE_SERVICE_ACCOUNT : undefined)
-  const firebaseServiceAccountJson = optionalString('FIREBASE_SERVICE_ACCOUNT_JSON', environment.FIREBASE_SERVICE_ACCOUNT_JSON)
+  const firebaseProjectId = optionalString('FIREBASE_PROJECT_ID', environment.FIREBASE_PROJECT_ID)
+  if (firebaseProjectId !== undefined && !FIREBASE_PROJECT_ID_PATTERN.test(firebaseProjectId)) {
+    errors.push('FIREBASE_PROJECT_ID must be a Firebase project id (lowercase letters, digits and hyphens).')
+  }
   const cronSecret = optionalString('CRON_SECRET', environment.CRON_SECRET)
   if (cronSecret !== undefined && cronSecret.length < 32) {
     errors.push('CRON_SECRET must be at least 32 characters.')
@@ -523,6 +553,7 @@ export function loadConfig(environment: Environment = process.env): AppConfig {
     smsSender,
     emailVerificationRequired: rawVerification === undefined ? emailDelivery === 'brevo' : rawVerification === 'required',
     defaultTimeZone,
+    notificationEmails,
   }
   if (brevoApiKey !== undefined) config.brevoApiKey = brevoApiKey
   if (emailFromAddress !== undefined) config.emailFromAddress = emailFromAddress
@@ -534,9 +565,14 @@ export function loadConfig(environment: Environment = process.env): AppConfig {
   if (authCodePepper !== undefined) config.authCodePepper = authCodePepper
   if (trustProxy !== undefined) config.trustProxy = trustProxy
   if (whatsapp !== undefined) config.whatsapp = whatsapp
-  if (firebaseServiceAccountPath !== undefined) config.firebaseServiceAccountPath = firebaseServiceAccountPath
-  if (firebaseServiceAccountJson !== undefined) config.firebaseServiceAccountJson = firebaseServiceAccountJson
   if (cronSecret !== undefined) config.cronSecret = cronSecret
+  const googleProject = firebaseProjectId ?? (nodeEnv === 'development' ? devFirebaseProjectId() : undefined)
+  if (googleProject !== undefined) config.firebaseProjectId = googleProject
+  // Payments stay off rather than stopping the server when Fapshi is unsafe or
+  // incomplete; checkout then answers 503 and the reason is logged at start.
+  const fapshi = parseFapshiConfig(environment)
+  if (fapshi.config !== undefined) config.fapshi = fapshi.config
+  if (fapshi.error !== undefined) config.fapshiConfigError = fapshi.error
 
   const jwtSecret = optionalString('JWT_SECRET', environment.JWT_SECRET)
   if (jwtSecret !== undefined) config.jwtSecret = jwtSecret
@@ -556,16 +592,18 @@ export function loadConfig(environment: Environment = process.env): AppConfig {
   if (mediaUploadTtlSeconds !== undefined) config.mediaUploadTtlSeconds = mediaUploadTtlSeconds
   if (mediaMaxVideoSeconds !== undefined) config.mediaMaxVideoSeconds = mediaMaxVideoSeconds
 
-  if (environment.MEDIA_AUTO_APPROVE?.trim().toLowerCase() === 'true') {
-    config.mediaAutoApprove = true
-  }
-
   // Email codes must never be written to production logs.
   if (config.nodeEnv === 'production' && config.emailDelivery === 'log') {
     throw new Error("Invalid configuration: EMAIL_DELIVERY=log is not allowed when NODE_ENV=production.")
   }
   if (config.nodeEnv === 'production' && config.smsDelivery === 'log') {
     throw new Error("Invalid configuration: SMS_DELIVERY=log is not allowed when NODE_ENV=production.")
+  }
+
+  // Notification emails are sent by a background job, with no request to take
+  // the link address from, so production must name the web app.
+  if (config.nodeEnv === 'production' && config.notificationEmails && config.webAppUrl === undefined) {
+    throw new Error('Invalid configuration: NOTIFICATION_EMAILS=true needs WEB_APP_URL when NODE_ENV=production.')
   }
 
   // Tunnels are a testing aid; production lists its origins explicitly.
