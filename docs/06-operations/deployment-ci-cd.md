@@ -12,6 +12,7 @@
 - Deployments must apply forward migrations before serving traffic, then verify liveness/readiness and rollback boundaries.
 - The web and admin Vercel projects use their respective app directories as Root Directories, include shared workspace sources outside those directories, and build to `dist`.
 - The root npm lockfile must retain the platform-specific optional binaries required by Vite/Rolldown for Vercel's Linux x64 builds; verify clean installs and builds when updating those dependencies.
+- The API runs as a Vercel function, which is frozen once it has answered. Work done after the response (reset codes, welcome and password-changed emails, media cleanup, analytics writes) must go through `afterResponse` in `backend/src/platform/http/after-response.ts`, which hands it to Vercel's `waitUntil`; a bare unawaited promise may never finish in production even though it works locally.
 - Both apps route `/api/v1/*` to the Production API. Preview deployments use Production data and must stay protected by Vercel Deployment Protection until a separate staging environment is approved and provisioned.
 
 ## Required release controls

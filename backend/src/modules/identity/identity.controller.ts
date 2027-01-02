@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Request, RequestHandler, Response } from 'express'
 import type { AuthzService } from '../../platform/authz/authz.ts'
+import { afterResponse } from '../../platform/http/after-response.ts'
 import { signAccessToken } from '../../platform/authz/jwt.ts'
 import type { AppConfig } from '../../platform/config/config.ts'
 import { sendApiError } from '../../platform/http/errors.ts'
@@ -226,7 +227,7 @@ export function createIdentityController(deps: IdentityControllerDeps) {
       const result = await respondWithSession(response, userId, request)
       if (result === null) return
       response.status(201).json(result.body)
-      if (verification !== undefined) void verification.welcome(request, result.user, 'member')
+      if (verification !== undefined) afterResponse('welcome_email', verification.welcome(request, result.user, 'member'))
     },
 
     async login(request: Request, response: Response) {

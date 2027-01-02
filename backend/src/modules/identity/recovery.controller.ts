@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express'
 import type { DeliveryContextFor, Surface } from '../../platform/http/delivery-context.ts'
+import { afterResponse } from '../../platform/http/after-response.ts'
 import { sendApiError } from '../../platform/http/errors.ts'
 import { generateOpaqueToken, sha256Hex } from '../../platform/http/rate-limit.ts'
 import { keyedDigest, normalizeNumericCode } from '../../platform/security/codes.ts'
@@ -130,7 +131,7 @@ export function createRecoveryController(deps: RecoveryControllerDeps) {
       // Reply before looking anything up, so response time cannot reveal
       // whether the account exists; the code is issued right after.
       generic()
-      void (async () => {
+      afterResponse('password_reset_code', (async () => {
         try {
           const user = byPhone
             ? await repository.findUserByPhoneDigits(phoneDigits(identifier))
@@ -151,9 +152,9 @@ export function createRecoveryController(deps: RecoveryControllerDeps) {
             metadata: { channel, outcome: issued.status },
           })
         } catch (error) {
-          console.error(JSON.stringify({ event: 'reset_code_delivery_failed', requestId: request.requestId, channel, errorType: error instanceof Error ? error.name : 'UnknownError' }))
+          console.error(JSON.stringify({ event: 'reset_code_delivery_failed', requestId: request.requestId, channel, errorType: error instanceof Error ? error.name : 'UnknownError', status: (error as { status?: unknown }).status ?? null, code: (error as { code?: unknown }).code ?? null }))
         }
-      })()
+      })())
     },
 
     async verifyResetCode(request: Request, response: Response) {
@@ -222,7 +223,7 @@ export function createRecoveryController(deps: RecoveryControllerDeps) {
       }
       await repository.insertAudit({ actorUserId: user.id, action: 'user.activated', targetType: 'user', targetId: user.id })
       response.status(200).json({ status: 'activated', message: 'Your account is active. Sign in with your new password.' })
-      if (welcome !== undefined) void welcome(request, user, surfaceOf(request) === 'admin' ? 'staff' : 'member')
+      if (welcome !== undefined) afterResponse('welcome_email', welcome(request, user, surfaceOf(request) === 'admin' ? 'staff' : 'member'))
     },
   }
 }

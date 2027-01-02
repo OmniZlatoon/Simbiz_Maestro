@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express'
 import type { AuthzService } from '../../platform/authz/authz.ts'
+import { afterResponse } from '../../platform/http/after-response.ts'
 import {
   anonymousSessionIdFrom,
   resolveActorUserId,
@@ -208,9 +209,9 @@ export function createDiscoveryController(deps: DiscoveryControllerDeps) {
 
   /** Fire-and-forget aggregate; never blocks or fails the request. */
   function trackMetric(categoryId: string | null, noResult: boolean): void {
-    void repository.recordDiscoveryMetric(categoryId, noResult).catch(() => {
+    afterResponse('discovery_metric', repository.recordDiscoveryMetric(categoryId, noResult).catch(() => {
       // Metrics are best-effort; a failure must not affect public reads.
-    })
+    }))
   }
 
   /**
@@ -230,14 +231,19 @@ export function createDiscoveryController(deps: DiscoveryControllerDeps) {
     })
   }
 
+  /** Analytics after the response; kept alive on Vercel (afterResponse). */
+  function track(request: Request, input: AnalyticsEventInput): void {
+    afterResponse('analytics_event', trackEvent(request, input))
+  }
+
   /** Emits USER_SEARCHED_PRODUCT (+ SEARCH_RETURNED_NO_RESULTS on empty). */
   function trackSearch(request: Request, resultCount: number, searchType: string): void {
-    void trackEvent(request, {
+    track(request, {
       event_name: 'USER_SEARCHED_PRODUCT',
       properties: { result_count: resultCount, search_type: searchType },
     })
     if (resultCount === 0) {
-      void trackEvent(request, {
+      track(request, {
         event_name: 'SEARCH_RETURNED_NO_RESULTS',
         properties: { search_type: searchType },
       })
@@ -486,7 +492,7 @@ export function createDiscoveryController(deps: DiscoveryControllerDeps) {
           : repository.listEffectiveAttributeDefinitions(product.category_id),
       ])
       const attributes = renderPublicAttributes(product.attributes, definitions)
-      void trackEvent(request, {
+      track(request, {
         event_name: 'USER_VIEWED_PRODUCT',
         target_type: 'product',
         target_id: product.id,

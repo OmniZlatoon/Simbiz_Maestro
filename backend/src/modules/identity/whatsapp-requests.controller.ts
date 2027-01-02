@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express'
 import type { DeliveryContext } from '../../platform/http/delivery-context.ts'
+import { afterResponse } from '../../platform/http/after-response.ts'
 import { sendApiError } from '../../platform/http/errors.ts'
 import { generateOpaqueToken, sha256Hex } from '../../platform/http/rate-limit.ts'
 import { keyedDigest } from '../../platform/security/codes.ts'
@@ -95,7 +96,7 @@ export function createWhatsAppRequestsController(deps: WhatsAppRequestsDeps) {
       }
       const token = generateOpaqueToken(32)
       const created = await requests.create({ phoneDigest: digest(digitsOf(phone)), tokenHash: sha256Hex(token), ttlMs: WHATSAPP_REQUEST_TTL_MS })
-      void requests.purgeOld().catch(() => undefined)
+      afterResponse('whatsapp_request_purge', requests.purgeOld())
       response.setHeader('Cache-Control', 'no-store')
       response.status(202).json({
         status: 'awaiting_message',

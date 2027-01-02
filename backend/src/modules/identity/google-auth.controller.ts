@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express'
+import { afterResponse } from '../../platform/http/after-response.ts'
 import { sendApiError } from '../../platform/http/errors.ts'
 import { GoogleTokenError, type GoogleIdentity, type GoogleTokenVerifier } from '../../platform/firebase/google-id-token.ts'
 import { keyedDigest } from '../../platform/security/codes.ts'
@@ -182,7 +183,7 @@ export function createGoogleAuthController(deps: GoogleAuthControllerDeps) {
       response.status(201).json({ status: 'signed_in', linked: false, created: true, ...session.body })
       if (deps.welcome !== undefined) {
         const created = await repository.findUserById(userId)
-        if (created !== null) void deps.welcome(request, created, 'member')
+        if (created !== null) afterResponse('welcome_email', deps.welcome(request, created, 'member'))
       }
     },
   }
