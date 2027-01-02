@@ -1491,6 +1491,17 @@ This log records all approved product and architectural decisions for the Local 
 
 ---
 
+### DEC-0079: Production Migrations Run in the Vercel Build of the API
+
+- **Date**: 2027-01-02
+- **Status**: **Proposed** (implementing agent, at the product owner's request "how do i run the migrations directly in vercel, not to go through this stress?"); takes effect once merged to `main`.
+- **Decision**: The API's `vercel-build` script runs `npm run build`, then `backend/scripts/deploy-migrate.mjs`, which applies pending migrations before the deployment goes live. It runs only when `VERCEL_ENV=production` (preview builds of other branches never touch the database), can be switched off with `AUTO_MIGRATE=false`, and uses the direct connection (`DATABASE_URL_UNPOOLED` or `POSTGRES_URL_NON_POOLING`, else `DATABASE_URL`). A failed migration fails the build, so the previous deployment stays live; each migration runs in its own transaction.
+- **Operations**: the API project's Build Command must be the default or `npm run vercel-build`. Take a backup (a Neon branch) before merging migrations. Check the effect of data-changing migrations first (for 0031: how many stores leave the public site).
+- **Affected Code**: `backend/scripts/deploy-migrate.mjs` (new), `backend/package.json`; `docs/06-operations/migrations.md`, `configuration.md`.
+- **Traceability**: TODO-0117 (production migration ownership, still open for backup and restore).
+
+---
+
 ## Decision Index
 
 | Decision ID | Title | Status | Date |
@@ -1572,6 +1583,7 @@ This log records all approved product and architectural decisions for the Local 
 | DEC-0076 | Profile Settings Column Stays in Place; Profile Badges | Confirmed (direction; badge list, thresholds and look Proposed; public display Open) | 2027-01-02 |
 | DEC-0077 | Google Sign-In Removed to Be Rebuilt; Split Sign-In and Sign-Up Screens | Confirmed (direction; captions, motion and layout Proposed); supersedes the DEC-0043 implementation; items 1 and 3 superseded by DEC-0078 | 2027-01-02 |
 | DEC-0078 | Google Sign-In and Sign-Up Rebuilt on Firebase, without the Second-Device Check | Confirmed (Firebase; device check dropped); implementation choices Proposed | 2027-01-02 |
+| DEC-0079 | Production Migrations Run in the Vercel Build of the API | Proposed | 2027-01-02 |
 | DEC-0064 | The SiMBBiZ Monetization Plan Is the Leading Document | Confirmed (prices and limits Proposed, to test; "Still to decide" items Open); supersedes the tiers in subscriptions-monetization.md and the SRS v0.1 illustrative allowance | 2027-01-02 |
 
 ---

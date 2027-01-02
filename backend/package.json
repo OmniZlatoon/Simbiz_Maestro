@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "node --watch --experimental-strip-types --env-file-if-exists=.env src/server.ts",
     "build": "tsc --project tsconfig.json",
+    "vercel-build": "npm run build && node scripts/deploy-migrate.mjs",
     "start": "node dist/server.js",
     "test": "npm run build && node test/support/prepare-database.mjs && node --test --test-concurrency=1 \"test/*.test.mjs\"",
     "lint": "eslint src test",
