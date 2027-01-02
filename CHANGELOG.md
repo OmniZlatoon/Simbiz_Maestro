@@ -4,6 +4,10 @@ This file summarizes workspace changes. Detailed historical project delivery not
 [`docs/08-delivery/CHANGELOG.md`](./docs/08-delivery/CHANGELOG.md). Entries here describe repository changes only;
 they do not imply product approval or tester acceptance.
 
+## 2027-01-02 — Production migrations run on deploy
+
+- The API's Vercel production build now applies pending database migrations before the new version goes live (`vercel-build` → `scripts/deploy-migrate.mjs`; DEC-0079, Proposed). Preview builds never migrate, `AUTO_MIGRATE=false` switches it off, and a failed migration stops the deploy so the previous version stays live.
+
 ## 2027-01-02 — Google sign-in and sign-up are back, rebuilt
 
 The product owner chose to rebuild on Firebase and to drop the second-device check (DEC-0078; FR-0272).

@@ -2,6 +2,10 @@
 
 This is an append-only work log for implementation and delivery-document changes. It helps a later agent resume without assuming that uncommitted work was merged. The canonical task list is [`implementation-todo.md`](implementation-todo.md); current setup instructions and required reading order are in [`README.md`](README.md).
 
+## 2027-01-02 — Production migrations run on deploy
+
+- The API's Vercel production build now applies pending database migrations before the new version goes live (`vercel-build` → `scripts/deploy-migrate.mjs`; DEC-0079, Proposed). Preview builds never migrate, `AUTO_MIGRATE=false` switches it off, and a failed migration stops the deploy so the previous version stays live.
+
 ## 2027-01-02 — Google sign-in and sign-up are back, rebuilt
 
 The product owner chose to rebuild on Firebase and to drop the second-device check (DEC-0078; FR-0272).

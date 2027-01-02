@@ -25,6 +25,16 @@ Run from `backend/` (they load `backend/.env` automatically):
 - `npm run db:migrate:status` — print applied/pending filenames as structured JSON.
 - `npm run db:migrate:down` — revert the most recently applied migration that ships a `.down.sql` file.
 
+## Production: automatic on deploy (DEC-0079, Proposed)
+
+On Vercel the API's `vercel-build` script runs `npm run build` and then `backend/scripts/deploy-migrate.mjs`, which applies pending migrations before the new deployment goes live.
+
+- Only production builds (`VERCEL_ENV=production`) migrate; preview builds skip it.
+- It uses `DATABASE_URL_UNPOOLED` (or `POSTGRES_URL_NON_POOLING`) when present, else `DATABASE_URL`.
+- `AUTO_MIGRATE=false` in the API project's environment switches it off.
+- A failure fails the build and the previous deployment stays live. The build log shows `deploy_migrate_status`, then `migration_applied` per file, then `deploy_migrate_complete`.
+- Before merging a migration: take a backup (a Neon branch) and check the effect of any data change.
+
 ## Execution rules
 
 - Run `npm run db:migrate` with the target `DATABASE_URL` before starting application traffic.
