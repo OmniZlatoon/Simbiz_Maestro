@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Request } from 'express'
 import type { Pool } from 'pg'
 import type { AuthzService } from './authz/authz.ts'
+import { afterResponse } from './http/after-response.ts'
 
 /**
  * Platform analytics event helper (T9 / Wave J, SRS §13, DEC-0011).
@@ -398,13 +399,13 @@ export interface EventEmitter {
 export function createEventEmitter(pool: Pick<Pool, 'query'>): EventEmitter {
   return {
     emit(input) {
-      void insertEvent(pool, input).catch((error: unknown) => {
+      afterResponse('analytics_event', insertEvent(pool, input).catch((error: unknown) => {
         console.warn(JSON.stringify({
           event: 'analytics_emit_failed',
           eventName: typeof input.event_name === 'string' ? input.event_name : 'unknown',
           errorType: error instanceof Error ? error.name : 'UnknownError',
         }))
-      })
+      }))
     },
   }
 }

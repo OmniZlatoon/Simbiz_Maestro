@@ -2,6 +2,13 @@
 
 This is an append-only work log for implementation and delivery-document changes. It helps a later agent resume without assuming that uncommitted work was merged. The canonical task list is [`implementation-todo.md`](implementation-todo.md); current setup instructions and required reading order are in [`README.md`](README.md).
 
+## 2027-01-02 — Forgot-password emails now send from production
+
+- **Fixed:** reset codes by email were sent from localhost but never from the production API, for the web app and the admin portal alike. The API answers the forgot-password form first and sends the code right after; on Vercel the function was frozen as soon as it answered, so the email never left. Work after the response now goes through one helper that hands it to Vercel's `waitUntil` (new dependency `@vercel/functions`), which keeps the function running until the email is sent. Locally nothing changes.
+- The same fix covers the other messages and tasks sent after the response: the welcome email (sign-up, Google sign-up, first activation), the "your password was changed" notice, removing deleted media from the media host, and analytics writes.
+- When a reset code or password notice fails to send, the log now includes the email provider's status and code, so a Brevo refusal is visible in the Vercel logs.
+- New API tests fake Vercel's request context and check that the reset email is sent before the function may stop.
+
 ## 2027-01-02 — Production migrations run on deploy
 
 - The API's Vercel production build now applies pending database migrations before the new version goes live (`vercel-build` → `scripts/deploy-migrate.mjs`; DEC-0079, Proposed). Preview builds never migrate, `AUTO_MIGRATE=false` switches it off, and a failed migration stops the deploy so the previous version stays live.

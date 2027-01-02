@@ -7,6 +7,7 @@ import { resolveJwtSecret } from '../../platform/authz/jwt.ts'
 import { createDeliveryContexts, defaultDeliveryContext } from '../../platform/http/delivery-context.ts'
 import { createEmailSender, type EmailSender } from '../../platform/messaging/email.ts'
 import { createSmsSender, type SmsSender } from '../../platform/messaging/sms.ts'
+import { afterResponse } from '../../platform/http/after-response.ts'
 import { createAccountMessages } from './account-messages.ts'
 import { createEmailVerificationController } from './email-verification.controller.ts'
 import { createEmailVerificationRepository } from './email-verification.repository.ts'
@@ -74,13 +75,13 @@ export function createIdentityModule(deps: IdentityModuleDeps) {
 
   // "Your password was changed": after the response, never failing it.
   const onPasswordChanged = (request: Request, userId: string, how: 'reset' | 'changed') => {
-    void (async () => {
+    afterResponse('password_changed_notice', (async () => {
       const user = await repository.findUserById(userId)
       if (user === null) return
       await messages.passwordChanged(user, await deliveryContext(request, surfaceOf(request)), how)
     })().catch((error: unknown) => {
-      console.error(JSON.stringify({ event: 'password_notice_failed', errorType: error instanceof Error ? error.name : 'UnknownError' }))
-    })
+      console.error(JSON.stringify({ event: 'password_notice_failed', errorType: error instanceof Error ? error.name : 'UnknownError', status: (error as { status?: unknown }).status ?? null, code: (error as { code?: unknown }).code ?? null }))
+    }))
   }
 
   // Sessions come from the identity controller; verification needs them, and

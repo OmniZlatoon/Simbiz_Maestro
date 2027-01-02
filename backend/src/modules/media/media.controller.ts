@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express'
 import type { Pool } from 'pg'
 import { storeOnPaidPlan } from '../../platform/billing/ownership.ts'
+import { afterResponse } from '../../platform/http/after-response.ts'
 import { collectMatchingIds, readBulkTarget, readReason } from '../../platform/http/bulk.ts'
 import { sendApiError } from '../../platform/http/errors.ts'
 import type { MediaProvider, UploadTicket } from './media.provider.ts'
@@ -525,11 +526,11 @@ export function createMediaController(deps: MediaControllerDeps) {
     response.status(200).json({ deleted, skipped })
     // Best-effort remote cleanup after answering, four at a time, so a large
     // delete does not wait on the media host; it never fails the request.
-    void (async () => {
+    afterResponse('media_cleanup', (async () => {
       for (let start = 0; start < cleanup.length; start += 4) {
         await Promise.allSettled(cleanup.slice(start, start + 4).map((file) => provider.destroyAsset(file.publicId, file.kind)))
       }
-    })()
+    })())
   }
 
   // ------------------------------------------------------------------

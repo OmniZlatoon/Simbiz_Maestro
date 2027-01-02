@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express'
 import type { DeliveryContextFor } from '../../platform/http/delivery-context.ts'
+import { afterResponse } from '../../platform/http/after-response.ts'
 import { sendApiError } from '../../platform/http/errors.ts'
 import { generateOpaqueToken, sha256Hex } from '../../platform/http/rate-limit.ts'
 import { maskEmail } from '../../platform/security/codes.ts'
@@ -260,7 +261,7 @@ export function createEmailVerificationController(deps: EmailVerificationControl
       const session = await issueSession(response, user.id, request)
       if (session === null) return
       response.status(200).json(session.body)
-      void welcome(request, user, 'member')
+      afterResponse('welcome_email', welcome(request, user, 'member'))
     },
 
     welcome,

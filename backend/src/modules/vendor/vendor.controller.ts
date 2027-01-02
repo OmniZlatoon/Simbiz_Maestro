@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express'
 import type { Pool } from 'pg'
 import type { AuthzService } from '../../platform/authz/authz.ts'
+import { afterResponse } from '../../platform/http/after-response.ts'
 import { PERMISSIONS } from '../../platform/authz/permissions.ts'
 import type { AppConfig } from '../../platform/config/config.ts'
 import {
@@ -1238,7 +1239,7 @@ export function createVendorController(deps: VendorControllerDeps) {
       }
       // T9: USER_VIEWED_STORE — fire-and-forget; actor resolved opportunistically.
       if (events !== undefined) {
-        void resolveActorUserId(authz, request).then((actorUserId) => {
+        afterResponse('analytics_event', resolveActorUserId(authz, request).then((actorUserId) => {
           events.emit({
             event_name: 'USER_VIEWED_STORE',
             actor_user_id: actorUserId,
@@ -1247,7 +1248,7 @@ export function createVendorController(deps: VendorControllerDeps) {
             target_id: store.id,
             source_surface: 'web',
           })
-        }).catch(() => { /* analytics must never break public reads */ })
+        }).catch(() => { /* analytics must never break public reads */ }))
       }
       response.status(200).json({ ...publicStoreView(store), sponsored: await repository.storeIsBoosted(store.id) })
     },
