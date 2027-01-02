@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { fetchAnalytics, type Analytics, type KeyCount } from '../lib/endpoints.ts'
 import { formatNumber, humanize } from '../lib/format.ts'
+import { PERMISSIONS, useCan } from '../lib/session.ts'
 import { Button, Card, ErrorNote, FilterSelect, Loading, Note, PageHeader, Segmented, Toolbar } from '../components/ui.tsx'
 import { BarList, TrendChart, type SeriesSpec } from '../components/charts.tsx'
+import { BillingAnalyticsSection } from './BillingAnalytics.tsx'
 
 type Preset = '7' | '30' | '90' | '180' | '365' | 'custom'
 
@@ -30,6 +32,7 @@ function toItems(rows: KeyCount[]) {
 }
 
 export default function AnalyticsPage() {
+  const can = useCan()
   const [preset, setPreset] = useState<Preset>('30')
   const [from, setFrom] = useState(() => new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10))
   const [to, setTo] = useState(today)
@@ -60,7 +63,9 @@ export default function AnalyticsPage() {
     <div className="page">
       <PageHeader
         title="Analytics"
-        description="Platform activity over time. Counts are aggregates; no personal data is shown. Periods are UTC."
+        description={can(PERMISSIONS.billingView)
+          ? 'Platform activity, billing and revenue over time. Figures are aggregates; no personal data is shown. Periods are UTC.'
+          : 'Platform activity over time. Counts are aggregates; no personal data is shown. Periods are UTC.'}
         actions={<Button icon="external" size="sm" onClick={download} disabled={data === undefined}>Download CSV</Button>}
       />
 
@@ -126,6 +131,12 @@ export default function AnalyticsPage() {
             series={[spec('signups', 'New accounts', 0), spec('vendors_onboarded', 'New vendors', 1), spec('stores_created', 'New stores', 2), spec('products_published', 'Products published', 3)]}
             footnote={data.definitions.products_published}
           />
+
+          {can(PERMISSIONS.billingView) && <BillingAnalyticsSection params={params} />}
+
+          <header className="analytics-section__head analytics-section--plain">
+            <h2 className="analytics-section__title">Engagement and safety</h2>
+          </header>
 
           <div className="grid-2">
             <TrendChart

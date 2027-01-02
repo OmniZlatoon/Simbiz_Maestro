@@ -86,9 +86,9 @@ This document contains all functional requirements (FR-XXXX) for the Local Goods
 
 | ID | Requirement | Source | Status | Acceptance Criteria |
 |----|-------------|--------|--------|---------------------|
-| FR-0030 | The system shall enforce product listing capacity limits above a configurable free allowance | SRS §5.2 | Proposed | — |
-| FR-0031 | The system shall support premium storefront customization and vendor tools | SRS §5.2 | Proposed | — |
-| FR-0032 | The system shall support featured products, featured stores, and clearly labelled sponsored placements | SRS §5.2 | Proposed | — |
+| FR-0030 | The system shall enforce product listing capacity limits above a configurable free allowance | SRS §5.2 | **Superseded** by DEC-0067: product spaces per trial or plan, plus bought extra spaces (FR-0236, FR-0242) | — |
+| FR-0031 | The system shall support premium storefront customization and vendor tools | SRS §5.2 | Proposed (not part of the DEC-0067 plans, which sell product spaces and reel limits only) | — |
+| FR-0032 | The system shall support featured products, featured stores, and clearly labelled sponsored placements | SRS §5.2 | Confirmed as boosts in Sponsored slots (DEC-0066, DEC-0067; FR-0234, FR-0244) | — |
 | FR-0033 | The system shall provide advanced vendor analytics and business insights | SRS §5.2 | Proposed | — |
 | FR-0034 | The system shall support AI marketing generation credits or packages | SRS §5.2 | Proposed | — |
 | FR-0035 | The system shall support optional creator promotional campaigns and campaign management | SRS §5.2 | Proposed | — |
@@ -101,7 +101,7 @@ This document contains all functional requirements (FR-XXXX) for the Local Goods
 | FR-0042 | The system shall implement contact, WhatsApp, and sales outcome tracking | SRS §7.7 | Open | AC-0006 |
 | FR-0043 | The system shall implement AI marketing studio capabilities | SRS §7.8 | Open | — |
 | FR-0044 | The system shall implement vendor education, certification, and business verification | SRS §7.9 | Open | — |
-| FR-0045 | The system shall implement subscriptions, listing capacity, and promotions management | SRS §7.10 | Open | — |
+| FR-0045 | The system shall implement subscriptions, listing capacity, and promotions management | SRS §7.10 | Confirmed; built as the trial, plans, add-ons and Fapshi payments (DEC-0067; FR-0236–FR-0249) | — |
 | FR-0046 | The system shall implement notifications and communication | SRS §7.11 | Open | AC-0009 |
 | FR-0047 | The system shall implement administration, moderation, and support | SRS §7.12 | Open | AC-0007 |
 | FR-0048 | The system shall implement analytics and platform intelligence | SRS §7.13 | Open | AC-0009 |

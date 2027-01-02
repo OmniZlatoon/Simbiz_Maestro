@@ -12,6 +12,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '../../components/Button.tsx'
 import { Select, Textarea } from '../../components/FormControls.tsx'
 import { MediaLightbox } from '../../components/MediaLightbox.tsx'
@@ -31,6 +32,7 @@ import { ErrorBlock, TrustBadges } from './components.tsx'
 import { Avatar } from '../../components/ui.tsx'
 import { ProductGrid } from '../discovery/ProductCard.tsx'
 import { recordRecentlyViewed } from '../discovery/recent.ts'
+import { dropProduct } from './product-cache.ts'
 import { useEngagementState, useEngagementToggle } from '../social/engagement.ts'
 
 const COPY = {
@@ -115,6 +117,7 @@ export function ProductPage() {
   const location = useLocation()
   const { toast } = useToast()
   const { status } = useAuth()
+  const queryClient = useQueryClient()
 
   // Tagged-state pattern: the fetch result carries the slug+reloadKey it
   // belongs to, so stale data is derived-away instead of reset synchronously
@@ -146,11 +149,14 @@ export function ProductPage() {
       .then((data) => { if (!cancelled) setProductState({ key: stateKey, data }) })
       .catch((err: unknown) => {
         if (cancelled) return
-        if (err instanceof ApiError && err.status === 404) setProductState({ key: stateKey, notFound: true })
-        else setProductState({ key: stateKey, error: err })
+        if (err instanceof ApiError && err.status === 404) {
+          setProductState({ key: stateKey, notFound: true })
+          // Gone or hidden: it leaves every list on this device (DEC-0074).
+          dropProduct(queryClient, slug)
+        } else setProductState({ key: stateKey, error: err })
       })
     return () => { cancelled = true }
-  }, [slug, stateKey])
+  }, [slug, stateKey, queryClient])
 
   const retry = useCallback(() => setReloadKey((k) => k + 1), [])
 
@@ -404,6 +410,7 @@ export function ProductPage() {
         <div className="pd-info">
           {categoryName ? <p className="eyebrow">{categoryName}</p> : null}
           <h1 className="pd-title">{product.name}</h1>
+          {product.sponsored ? <span className="sponsored-tag">Sponsored</span> : null}
 
           {engagement?.rating_visible && (engagement.review_count ?? 0) > 0 ? (
             <p className="pd-rating">

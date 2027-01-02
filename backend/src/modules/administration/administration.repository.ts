@@ -498,6 +498,8 @@ export function createAdministrationRepository(pool: Pick<Pool, 'query' | 'conne
         for (const table of ['comments', 'likes', 'saves', 'follows', 'product_reviews', 'store_reviews']) {
           await client.query(`UPDATE ${table} SET deleted_at = now() WHERE user_id = $1 AND deleted_at IS NULL`, [userId])
         }
+        // Watched-reel history is personal data with no audit value (DEC-0065).
+        await client.query('DELETE FROM reel_views WHERE user_id = $1', [userId])
 
         await audit(client, actorId, 'user.deleted_by_admin', 'user', userId, { reason, stores_removed: storeIds.length, products_removed: products })
         return { deleted: true, stores: storeIds.length, products }

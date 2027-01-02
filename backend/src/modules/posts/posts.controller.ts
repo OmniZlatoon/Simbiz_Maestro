@@ -1,6 +1,9 @@
 import type { Request, Response } from 'express'
 import type { AuthzService } from '../../platform/authz/authz.ts'
+import { anonymousSessionIdFrom, resolveActorUserId, type EventEmitter } from '../../platform/events.ts'
 import { sendApiError } from '../../platform/http/errors.ts'
+import { rankFeedWithSponsored } from '../../platform/ranking/discovery-feed.ts'
+import { FEED_CANDIDATE_LIMIT, FEED_VISIT_ERROR, parseFeedVisit, type FeedSignals } from '../../platform/ranking/feed-visit.ts'
 import type { PostRow, PostsRepository, PostStatus, PostWriteInput } from './posts.repository.ts'
 import {
   boundedString,
@@ -18,6 +21,9 @@ import {
 import { pageInfo, postCommentView, postView, statusGroupsView } from './posts.view.ts'
 
 const MAX_ACTIVE_STATUSES = 300
+
+/** A reel watched longer ago than this counts as unseen again (DEC-0065, Proposed). */
+export const REEL_SEEN_RESET_DAYS = 30
 
 /**
  * Posts controller — public feed/detail/comments plus vendor CRUD.
@@ -55,12 +61,14 @@ function authUserId(request: Request): string | null {
 export interface PostsControllerDeps {
   repository: PostsRepository
   authz: AuthzService
+  signals: FeedSignals
+  events?: EventEmitter | undefined
 }
 
 export type PostsController = ReturnType<typeof createPostsController>
 
 export function createPostsController(deps: PostsControllerDeps) {
-  const { repository } = deps
+  const { repository, signals } = deps
 
   function sendError(response: Response, request: Request, status: number, code: string, message: string) {
     sendApiError(response, status, code, message, request.requestId)
@@ -88,6 +96,51 @@ export function createPostsController(deps: PostsControllerDeps) {
     if (status === 'active') return true
     sendError(response, request, 409, 'STORE_NOT_ACTIVE', 'Posts and statuses can be shared once a platform administrator approves this store.')
     return false
+  }
+
+  const PLAN_REQUIRED_MESSAGE = 'Your free trial or plan has ended. Choose a plan to share posts and reels again; nothing has been deleted.'
+
+  /**
+   * Store plan rules for a write (DEC-0067): a lapsed vendor cannot share new
+   * posts; a new reel needs one of the month's reels; reel videos must fit the
+   * plan's length. Returns false after responding.
+   */
+  async function planAllowsWrite(
+    request: Request,
+    response: Response,
+    storeId: string,
+    write: PostWriteInput,
+    existing: PostRow | null,
+  ): Promise<boolean> {
+    const limits = await repository.storePlanLimits(storeId)
+    if (limits === null) {
+      sendError(response, request, 404, 'NOT_FOUND', 'The requested resource was not found.')
+      return false
+    }
+    if (limits.state === 'lapsed' && existing === null) {
+      sendError(response, request, 409, 'PLAN_REQUIRED', PLAN_REQUIRED_MESSAGE)
+      return false
+    }
+    if (!write.placements.includes('reels')) return true
+    const newReel = existing === null || !existing.placements.includes('reels')
+    if (newReel) {
+      if (limits.state === 'lapsed') {
+        sendError(response, request, 409, 'PLAN_REQUIRED', PLAN_REQUIRED_MESSAGE)
+        return false
+      }
+      const used = await repository.countVendorReelsThisMonth(limits.vendorId)
+      if (used >= limits.reelsPerMonth) {
+        sendError(response, request, 409, 'REEL_LIMIT_REACHED', `Your plan includes ${limits.reelsPerMonth} reels a month and they are all used. Upgrade for more, or share this as a post.`)
+        return false
+      }
+    }
+    const longest = await repository.longestVideoSeconds(write.mediaIds)
+    // Same half-second tolerance as uploads: encoders round durations.
+    if (longest > limits.reelMaxSeconds + 0.5) {
+      sendError(response, request, 400, 'REEL_TOO_LONG', `Reel videos can be up to ${limits.reelMaxSeconds} seconds on your plan. Trim the video or upgrade.`)
+      return false
+    }
+    return true
   }
 
   /** Validates + resolves attachable media ids; sends error and returns null on failure. */
@@ -230,28 +283,87 @@ export function createPostsController(deps: PostsControllerDeps) {
         limit: paging.limit,
       })
       response.status(200).json({
-        items: items.map(postView),
+        items: await signals.labelSponsored('post', items.map(postView)),
         pagination: pageInfo(paging.page, paging.limit, total),
       })
     },
 
+    /**
+     * GET /posts/reels — the discovery pipeline (DEC-0065). The order is a
+     * shuffle fixed by the visit's `seed`, weighted towards the signed-in
+     * viewer's interests (about 70% of slots), with reels they watched on an
+     * earlier visit (before `since`) at the back. `start` puts one reel first.
+     * Boosted reels fill the Sponsored slots and carry `sponsored: true`.
+     */
     async listReels(request: Request, response: Response) {
       const paging = parsePageParams(request)
       if (paging === null) {
         sendError(response, request, 400, 'VALIDATION_ERROR', 'page/limit are invalid.')
         return
       }
-      // Reels hold photo and video posts the vendor placed in reels (D4).
-      const { items, total } = await repository.listPublished({
-        placement: 'reels',
-        requireVisualMedia: true,
-        page: paging.page,
-        limit: paging.limit,
-      })
+      const visit = parseFeedVisit(request, new Date())
+      if (visit === null) {
+        sendError(response, request, 400, 'VALIDATION_ERROR', FEED_VISIT_ERROR)
+        return
+      }
+      const start = request.query.start
+      if (start !== undefined && !isValidUuid(start)) {
+        sendError(response, request, 400, 'VALIDATION_ERROR', 'start must be a UUID.')
+        return
+      }
+      const viewerId = await resolveActorUserId(deps.authz, request)
+      const [candidates, interestShare, affinity, seen, boosted, sponsoredEvery] = await Promise.all([
+        repository.listReelCandidates(FEED_CANDIDATE_LIMIT),
+        signals.loadInterestShare(),
+        viewerId === null ? Promise.resolve(undefined) : signals.loadAffinity(viewerId),
+        viewerId === null
+          ? Promise.resolve(undefined)
+          : repository.listSeenReelIds(viewerId, visit.since, REEL_SEEN_RESET_DAYS),
+        signals.loadBoosted('post'),
+        signals.loadSponsoredEvery(),
+      ])
+      // Boosted reels take the Sponsored slots (DEC-0066).
+      const order = rankFeedWithSponsored(
+        candidates.map((row) => ({ id: row.id, storeId: row.store_id, categoryId: row.category_id })),
+        { seed: visit.seed, interestShare, affinity, seen, pinnedId: typeof start === 'string' ? start : null, boosted, sponsoredEvery },
+      )
+      const offset = (paging.page - 1) * paging.limit
+      const items = await repository.listPublicByIds(order.ids.slice(offset, offset + paging.limit))
       response.status(200).json({
-        items: items.map(postView),
-        pagination: pageInfo(paging.page, paging.limit, total),
+        items: items.map((item) => ({ ...postView(item), sponsored: order.sponsored.has(item.id) })),
+        pagination: pageInfo(paging.page, paging.limit, order.ids.length),
       })
+    },
+
+    /**
+     * POST /posts/:id/view — a reel was watched (the web app sends it after
+     * two seconds on screen). Signed-in viewers get it in their watch history;
+     * everyone's view is an analytics event (USER_VIEWED_REEL).
+     */
+    async recordReelView(request: Request, response: Response) {
+      const id = request.params.id
+      if (!isValidUuid(id)) {
+        sendError(response, request, 400, 'VALIDATION_ERROR', 'id must be a UUID.')
+        return
+      }
+      const storeId = await repository.publicReelStoreId(id)
+      if (storeId === null) {
+        sendError(response, request, 404, 'NOT_FOUND', 'The requested resource was not found.')
+        return
+      }
+      const viewerId = await resolveActorUserId(deps.authz, request)
+      if (viewerId !== null) await repository.recordReelView(viewerId, id)
+      deps.events?.emit({
+        event_name: 'USER_VIEWED_REEL',
+        actor_user_id: viewerId,
+        anonymous_session_id: anonymousSessionIdFrom(request),
+        target_type: 'post',
+        target_id: id,
+        store_id: storeId,
+        source_surface: 'web',
+        properties: { surface: 'reels' },
+      })
+      response.status(200).json({ post_id: id, recorded: viewerId !== null })
     },
 
     /** GET /statuses?store_id= — a store's open statuses (public). */
@@ -319,7 +431,7 @@ export function createPostsController(deps: PostsControllerDeps) {
         limit: paging.limit,
       })
       response.status(200).json({
-        items: items.map(postView),
+        items: await signals.labelSponsored('post', items.map(postView)),
         pagination: pageInfo(paging.page, paging.limit, total),
       })
     },
@@ -335,7 +447,8 @@ export function createPostsController(deps: PostsControllerDeps) {
         sendError(response, request, 404, 'NOT_FOUND', 'The requested resource was not found.')
         return
       }
-      response.status(200).json({ post: postView(post) })
+      const [view] = await signals.labelSponsored('post', [postView(post)])
+      response.status(200).json({ post: view })
     },
 
     async listComments(request: Request, response: Response) {
@@ -449,6 +562,7 @@ export function createPostsController(deps: PostsControllerDeps) {
       if (!(await storeActiveOr409(request, response, storeId, userId))) return
       const write = await resolveWrite(request, response, userId, storeId, null)
       if (write === null) return
+      if (!(await planAllowsWrite(request, response, storeId, write, null))) return
       const post = await repository.createPost({ ...write, authorUserId: userId })
       // Followers hear about feed/reels posts at most once per store per day;
       // statuses alone never notify (they live on the rail).
@@ -483,6 +597,7 @@ export function createPostsController(deps: PostsControllerDeps) {
       }
       const write = await resolveWrite(request, response, userId, storeId, existing)
       if (write === null) return
+      if (!(await planAllowsWrite(request, response, storeId, write, existing))) return
       const post = await repository.updatePost({ ...write, postId })
       if (post === null) {
         sendError(response, request, 404, 'NOT_FOUND', 'The requested resource was not found.')
@@ -519,6 +634,11 @@ export function createPostsController(deps: PostsControllerDeps) {
         return
       }
       if (!(await storeActiveOr409(request, response, storeId, userId))) return
+      const limits = await repository.storePlanLimits(storeId)
+      if (limits === null || limits.state === 'lapsed') {
+        sendError(response, request, 409, 'PLAN_REQUIRED', PLAN_REQUIRED_MESSAGE)
+        return
+      }
 
       // The status as the vendor sees it: files deleted or no longer approved
       // are already left out of `existing.media`.

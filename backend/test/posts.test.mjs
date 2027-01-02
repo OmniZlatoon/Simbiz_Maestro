@@ -5,6 +5,7 @@ import { resolveTestDatabaseUrl as resolveDatabaseUrl } from './support/database
 import { createApp } from '../dist/app.js'
 import { loadConfig } from '../dist/platform/config/config.js'
 import { createDatabasePool } from '../dist/platform/database/pool.js'
+import { loadViewerAffinity, AFFINITY_WEIGHTS } from '../dist/platform/ranking/affinity.js'
 
 const TEST_JWT_SECRET = 'posts-test-jwt-secret'
 
@@ -161,7 +162,8 @@ dbTest('public feed: published-only, store/media filters, reels endpoint', async
   assert.ok(imagesOnly.body.items.some((item) => item.id === imagePost.body.post.id))
   assert.ok(!imagesOnly.body.items.some((item) => item.id === videoPost.body.post.id))
 
-  const reels = await api('GET', '/api/v1/posts/reels')
+  // The pipeline shuffles reels (DEC-0065), so read a page large enough to hold them all.
+  const reels = await api('GET', '/api/v1/posts/reels?limit=100')
   assert.equal(reels.status, 200)
   assert.ok(reels.body.items.some((item) => item.id === videoPost.body.post.id))
   // Reels hold photo and video posts placed in reels (PO decision D4);
@@ -466,4 +468,150 @@ dbTest('repost: an expired status comes back as a new 24-hour status', async () 
   const notStatus = await api('POST', repostUrl, { token })
   assert.equal(notStatus.status, 400)
   assert.equal(notStatus.body.error.code, 'NOT_A_STATUS')
+})
+
+// ---------------------------------------------------------------------------
+// Discovery pipeline for reels (DEC-0065)
+
+async function insertReel(storeId, authorUserId, label) {
+  const mediaId = await insertMediaAsset({ storeId, kind: 'image' })
+  const post = await pool.query(
+    `INSERT INTO posts (store_id, author_user_id, body, status, placements)
+     VALUES ($1, $2, $3, 'published', ARRAY['reels', 'community']::text[]) RETURNING id`,
+    [storeId, authorUserId, `Pipeline reel ${label}`],
+  )
+  await pool.query(
+    `INSERT INTO post_media (post_id, media_id, sort_order, is_primary) VALUES ($1, $2, 0, true)`,
+    [post.rows[0].id, mediaId],
+  )
+  return post.rows[0].id
+}
+
+/** Every reel id in pipeline order, page by page. */
+async function allReelIds(query, token) {
+  const ids = []
+  for (let page = 1; page <= 50; page += 1) {
+    const result = await api('GET', `/api/v1/posts/reels?${query}&page=${page}&limit=7`, { token })
+    assert.equal(result.status, 200, JSON.stringify(result.body))
+    ids.push(...result.body.items.map((item) => item.id))
+    if (!result.body.pagination.has_next) break
+  }
+  return ids
+}
+
+dbTest('viewing a status counts as interest in its store, capped per store, not for deleted statuses', async () => {
+  const store = await seedActiveStore()
+  const viewer = await registerAndLogin()
+  const statusIds = []
+  for (let index = 0; index < 8; index += 1) {
+    const post = await pool.query(
+      `INSERT INTO posts (store_id, author_user_id, body, status, placements, status_expires_at, background)
+       VALUES ($1, $2, $3, 'published', ARRAY['status']::text[], now() + interval '1 day', 'purple') RETURNING id`,
+      [store.storeId, store.user.id, `Status signal ${index}`],
+    )
+    statusIds.push(post.rows[0].id)
+  }
+  const affinityFor = async () => (await loadViewerAffinity(pool, viewer.user.id)).stores.get(store.storeId) ?? 0
+
+  assert.equal(await affinityFor(), 0)
+  await pool.query('INSERT INTO status_views (post_id, user_id) VALUES ($1, $2)', [statusIds[0], viewer.user.id])
+  assert.equal(await affinityFor(), AFFINITY_WEIGHTS.statusView)
+
+  // Eight views count as six.
+  for (const id of statusIds.slice(1)) {
+    await pool.query('INSERT INTO status_views (post_id, user_id) VALUES ($1, $2)', [id, viewer.user.id])
+  }
+  assert.equal(await affinityFor(), 6 * AFFINITY_WEIGHTS.statusView)
+
+  // Deleted statuses no longer count: 3 left.
+  await pool.query('UPDATE posts SET deleted_at = now() WHERE id = ANY($1::uuid[])', [statusIds.slice(0, 5)])
+  assert.equal(await affinityFor(), 3 * AFFINITY_WEIGHTS.statusView)
+
+  // Views older than the signal window do not count.
+  await pool.query(`UPDATE status_views SET viewed_at = now() - interval '200 days' WHERE user_id = $1`, [viewer.user.id])
+  assert.equal(await affinityFor(), 0)
+})
+
+async function setInterestShare(value) {
+  await pool.query(
+    `INSERT INTO platform_config (key, value) VALUES ('discovery.interest_share', $1::jsonb)
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+    [JSON.stringify(value)],
+  )
+}
+
+dbTest('reels pipeline: shuffled per visit, no repeats across pages, start first, personalised, watched reels last', async () => {
+  const followed = await seedActiveStore()
+  const other = await seedActiveStore()
+  const viewer = await registerAndLogin()
+  const viewerToken = viewer.tokens.access_token
+  const followedReels = []
+  const otherReels = []
+  for (let index = 0; index < 6; index += 1) {
+    followedReels.push(await insertReel(followed.storeId, followed.user.id, `A${index}`))
+    otherReels.push(await insertReel(other.storeId, other.user.id, `B${index}`))
+  }
+  const ours = new Set([...followedReels, ...otherReels])
+
+  // Guests: one fixed shuffle per visit seed, every reel once across pages.
+  const first = await allReelIds('seed=guest-visit-0001')
+  const again = await allReelIds('seed=guest-visit-0001')
+  assert.deepEqual(first, again, 'the same visit seed must give the same order')
+  assert.equal(new Set(first).size, first.length, 'no reel may repeat across pages')
+  for (const id of ours) assert.ok(first.includes(id), 'every public reel must be reachable')
+  const otherVisit = await allReelIds('seed=guest-visit-0002')
+  assert.notDeepEqual(first.filter((id) => ours.has(id)), otherVisit.filter((id) => ours.has(id)), 'a new visit reshuffles')
+
+  // The tapped reel comes first, once.
+  const started = await allReelIds(`seed=guest-visit-0001&start=${otherReels[3]}`)
+  assert.equal(started[0], otherReels[3])
+  assert.equal(started.filter((id) => id === otherReels[3]).length, 1)
+
+  // Validation.
+  assert.equal((await api('GET', '/api/v1/posts/reels?seed=short')).status, 400)
+  assert.equal((await api('GET', '/api/v1/posts/reels?seed=guest-visit-0001&since=not-a-date')).status, 400)
+  assert.equal((await api('GET', '/api/v1/posts/reels?start=not-a-uuid')).status, 400)
+
+  try {
+    // A signed-in viewer who follows store A: with every slot for interests,
+    // A's reels lead the feed. Only one store is of interest, so the
+    // no-store-twice-in-a-row rule puts another reel between each of them:
+    // all six sit in the first 12 places.
+    await pool.query('INSERT INTO follows (user_id, store_id) VALUES ($1, $2)', [viewer.user.id, followed.storeId])
+    await setInterestShare(100)
+    const personal = await allReelIds('seed=viewer-visit-01', viewerToken)
+    for (const id of followedReels) assert.ok(personal.indexOf(id) < 12, JSON.stringify(personal.slice(0, 12)))
+
+    // Watching a reel: recorded for the viewer, an event for everyone.
+    const watched = followedReels[0]
+    const view = await api('POST', `/api/v1/posts/${watched}/view`, { token: viewerToken })
+    assert.equal(view.status, 200, JSON.stringify(view.body))
+    assert.equal(view.body.recorded, true)
+    const guestView = await api('POST', `/api/v1/posts/${watched}/view`)
+    assert.equal(guestView.body.recorded, false)
+    assert.equal((await api('POST', `/api/v1/posts/${crypto.randomUUID()}/view`)).status, 404)
+    assert.equal((await api('POST', '/api/v1/posts/not-a-uuid/view')).status, 400)
+    await api('POST', `/api/v1/posts/${watched}/view`, { token: viewerToken })
+    const rows = await pool.query('SELECT view_count FROM reel_views WHERE user_id = $1 AND post_id = $2', [viewer.user.id, watched])
+    assert.equal(rows.rows[0].view_count, 2)
+
+    // Same visit (it began before the view): the order does not change.
+    const sameVisit = await allReelIds(`seed=viewer-visit-01&since=${encodeURIComponent(new Date(Date.now() - 60_000).toISOString())}`, viewerToken)
+    assert.deepEqual(sameVisit, personal)
+    // Next visit (begins now): the watched reel goes after every unseen reel.
+    const nextVisit = await allReelIds(`seed=viewer-visit-02&since=${encodeURIComponent(new Date().toISOString())}`, viewerToken)
+    const watchedAt = nextVisit.indexOf(watched)
+    for (const id of [...followedReels.slice(1), ...otherReels]) assert.ok(nextVisit.indexOf(id) < watchedAt)
+
+    // Analytics event, written in the background.
+    let events = 0
+    for (let attempt = 0; attempt < 20 && events < 2; attempt += 1) {
+      const result = await pool.query(`SELECT count(*)::int AS n FROM events WHERE event_name = 'USER_VIEWED_REEL' AND target_id = $1`, [watched])
+      events = result.rows[0].n
+      if (events < 2) await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    assert.ok(events >= 2)
+  } finally {
+    await setInterestShare(70)
+  }
 })

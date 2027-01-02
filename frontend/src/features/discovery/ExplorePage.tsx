@@ -1,14 +1,16 @@
 /**
  * Explore (`/explore`) — the browsing workspace.
  *
- * Products tab: debounced search, sort pills (Newest / Popular / price),
+ * Products tab: debounced search, sort pills (For you / Newest / Popular /
+ * price; For you is the default discovery pipeline, DEC-0065),
  * category pills, and a filter panel (category, availability, price range)
  * that is a bottom sheet on phones/tablets and a sticky sidebar on desktop.
  * Every filter is mirrored in the URL so results are shareable and the back
  * button works. Results are split into numbered pages (FR-0188); the page is
  * in the URL too (`?page=`) and resets to 1 whenever a filter changes.
  *
- * Stores tab: the public store directory (popular / newest), numbered pages.
+ * Stores tab: the public store directory (for you / most followed / newest),
+ * numbered pages. For you is the default.
  *
  * With no query or filters, Explore leads with trending products and newly
  * opened stores so the page is never a blank grid.
@@ -23,7 +25,7 @@ import { EmptyBlock, ErrorBlock, ProductGridSkeleton, SectionHead } from '../../
 import { qk } from '../../app/query.ts'
 import { usePagedList } from '../../app/use-paged-list.ts'
 import { PagedListFooter } from '../../components/PagedListFooter.tsx'
-import { listCategories, listCollection, listProducts, listStores, type ProductSort } from '../api.ts'
+import { feedVisit, listCategories, listCollection, listProducts, listStores, type ProductSort, type StoreSort } from '../api.ts'
 import {
   AVAILABILITY_LABELS,
   localizedName,
@@ -36,6 +38,7 @@ import { ProductGrid } from './ProductCard.tsx'
 import { StoreCard } from './StoreCard.tsx'
 
 const SORTS: { value: ProductSort; label: string }[] = [
+  { value: 'for_you', label: 'For you' },
   { value: 'newest', label: 'Newest' },
   { value: 'popular', label: 'Popular' },
   { value: 'price_asc', label: 'Price: low to high' },
@@ -55,8 +58,8 @@ interface Filters {
 
 function parseSort(raw: string | null): ProductSort {
   if (raw === 'trending' || raw === 'popular') return 'popular'
-  if (raw === 'price_asc' || raw === 'price_desc') return raw
-  return 'newest'
+  if (raw === 'price_asc' || raw === 'price_desc' || raw === 'newest') return raw
+  return 'for_you'
 }
 
 function readFilters(params: URLSearchParams): Filters {
@@ -155,13 +158,13 @@ function ActiveChip({ children, onRemove }: { children: ReactNode; onRemove: () 
 const PAGE_SIZE = 24
 
 function StoresTab() {
-  const [sort, setSortState] = useState<'popular' | 'new'>('popular')
+  const [sort, setSortState] = useState<StoreSort>('for_you')
   const anchor = useRef<HTMLDivElement>(null)
   const stores = usePagedList<StoreListItem>({
-    queryKey: [...qk.stores(sort), 'directory'],
+    queryKey: [...qk.stores(sort), 'directory', sort === 'for_you' ? feedVisit().seed : ''],
     fetchPage: (page) => listStores(sort, page, PAGE_SIZE),
   })
-  const setSort = (next: 'popular' | 'new') => {
+  const setSort = (next: StoreSort) => {
     if (next === sort) return
     setSortState(next)
     stores.setPage(1)
@@ -170,6 +173,7 @@ function StoresTab() {
     <section className="section" aria-label="Store directory">
       <div className="toolbar">
         <div className="segmented" role="tablist" aria-label="Sort stores">
+          <button type="button" role="tab" aria-selected={sort === 'for_you'} onClick={() => setSort('for_you')}>For you</button>
           <button type="button" role="tab" aria-selected={sort === 'popular'} onClick={() => setSort('popular')}>Most followed</button>
           <button type="button" role="tab" aria-selected={sort === 'new'} onClick={() => setSort('new')}>Newest</button>
         </div>
@@ -228,7 +232,7 @@ export function ExplorePage() {
     if (filters.availability) next.set('availability', filters.availability)
     if (minPrice) next.set('min_price', minPrice)
     if (maxPrice) next.set('max_price', maxPrice)
-    if (filters.sort !== 'newest') next.set('sort', filters.sort)
+    if (filters.sort !== 'for_you') next.set('sort', filters.sort)
     setParams((current) => {
       const page = current.get('page')
       if (keepPage && page !== null) next.set('page', page)
@@ -256,7 +260,7 @@ export function ExplorePage() {
 
   const resultsAnchor = useRef<HTMLDivElement>(null)
   const products = usePagedList<ProductListItem>({
-    queryKey: qk.products(query),
+    queryKey: query.sort === 'for_you' ? [...qk.products(query), feedVisit().seed] : qk.products(query),
     fetchPage: (page) => listProducts({ ...query, page, limit: PAGE_SIZE }),
     enabled: tab === 'products',
   })

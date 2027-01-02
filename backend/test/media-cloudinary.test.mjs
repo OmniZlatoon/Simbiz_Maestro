@@ -132,7 +132,7 @@ function fakeRepository() {
 function controllerWith(durationSec, options = {}) {
   const { provider, destroyed } = fakeProvider({ durationSec, ...options })
   const repository = fakeRepository()
-  const controller = createMediaController({ repository, provider, maxUploadBytes: 10 * 1024 * 1024, uploadTtlSeconds: 900, maxVideoSeconds: 30, autoApprove: true })
+  const controller = createMediaController({ repository, provider, maxUploadBytes: 10 * 1024 * 1024, uploadTtlSeconds: 900, maxVideoSeconds: 30 })
   return { controller, destroyed, repository }
 }
 

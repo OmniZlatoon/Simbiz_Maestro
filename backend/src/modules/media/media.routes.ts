@@ -15,8 +15,8 @@ export interface MediaRouterDeps {
  * - POST /media/upload-url  (auth, 30/min per user) — issues signed upload
  *   params; requires rights_confirmed=true (SRS FR-MEDIA-005)
  * - POST /media/confirm     (auth, 30/min per user) — verifies the provider
- *   asset and registers a media_assets row (status pending unless
- *   MEDIA_AUTO_APPROVE=true)
+ *   asset and registers a media_assets row, approved and public at once
+ *   (DEC-0072)
  * - GET  /media/mine        (auth) — caller's own uploads, any status
  * - GET  /media/:id         (public) — approved-asset metadata only
  * - DELETE /media/:id       (auth) — owner soft-delete (status=removed) with

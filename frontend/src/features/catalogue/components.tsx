@@ -53,6 +53,7 @@ export function StoreGrid({ items }: { items: StoreSearchItem[] }) {
               <strong>{item.name}{item.is_main ? null : <span className="text-faint"> · Branch</span>}</strong>
               <small>{item.published_product_count} {item.published_product_count === 1 ? 'product' : 'products'}</small>
             </span>
+            {item.sponsored ? <span className="sponsored-tag">Sponsored</span> : null}
             <Icon name="chevron-right" size={18} />
           </Link>
         </li>

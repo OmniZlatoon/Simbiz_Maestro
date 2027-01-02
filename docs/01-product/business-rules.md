@@ -97,8 +97,8 @@ This document contains business rules (BR-XXXX) for the Local Goods Discovery & 
 
 | ID | Rule | Rationale | Effect | Related FR | Related DEC | Status |
 |----|------|-----------|--------|------------|-------------|--------|
-| BR-0027 | All commercial parameters configurable, not hardcoded | DEC-0006, CON-0027 | Prices, listing limits, subscription costs, AI credit amounts all in config | FR-0018, FR-0030–FR-0035, FR-0089 | DEC-0006 | Confirmed |
-| BR-0028 | Pilot is free; paid plans only after value validated | DEC-0006, BR-0008, BR-0009 | No vendor pays during pilot; monetization only after willingness validated | FR-0089 | DEC-0006 | Confirmed |
+| BR-0027 | All commercial parameters configurable, not hardcoded | DEC-0006, CON-0027 | Prices, listing limits, subscription costs, AI credit amounts all in config. *Now:* plan prices, product spaces, reel limits and add-on prices are data the Super Admin edits (DEC-0067) | FR-0018, FR-0030–FR-0035, FR-0089 | DEC-0006 | Confirmed |
+| BR-0028 | Pilot is free; paid plans only after value validated | DEC-0006, BR-0008, BR-0009 | No vendor pays during pilot; monetization only after willingness validated | FR-0089 | DEC-0006 | **Superseded** by DEC-0064 and DEC-0067 (2027-01-02): every vendor gets a 30-day free trial, then needs a paid plan to stay visible |
 | BR-0029 | Feature flags control all configurable parameters | DEC-0006, CON-0027 | Prices, limits, credits controlled via feature flags, not code changes | FR-0049, FR-0050 | DEC-0006 | Confirmed |
 
 ### 2.9 Platform Experience

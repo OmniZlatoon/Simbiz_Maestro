@@ -7,12 +7,15 @@ import {
   type EventEmitter,
 } from '../../platform/events.ts'
 import { sendApiError } from '../../platform/http/errors.ts'
+import { rankFeedWithSponsored, type FeedAffinity, type FeedCandidate } from '../../platform/ranking/discovery-feed.ts'
+import { FEED_CANDIDATE_LIMIT, FEED_VISIT_ERROR, parseFeedVisit, type FeedSignals } from '../../platform/ranking/feed-visit.ts'
 import type {
   AttributeDefinitionRow,
   CollectionKind,
   DiscoveryRepository,
   ProductSort,
   PublicProductFilters,
+  PublicProductRow,
   SearchType,
 } from './discovery.repository.ts'
 import {
@@ -47,7 +50,8 @@ const AVAILABILITIES = [
   'made_to_order',
 ] as const
 
-const SORTS: readonly ProductSort[] = ['newest', 'price_asc', 'price_desc', 'popular', 'popular_placeholder']
+const SORTS: readonly ProductSort[] = ['for_you', 'newest', 'price_asc', 'price_desc', 'popular', 'popular_placeholder']
+const STORE_SORTS = ['for_you', 'popular', 'new'] as const
 const SEARCH_TYPES: readonly SearchType[] = ['products', 'stores', 'all']
 const COLLECTION_KINDS: readonly CollectionKind[] = ['new', 'trending']
 
@@ -67,6 +71,8 @@ export interface DiscoveryControllerDeps {
   events?: EventEmitter
   /** Optional authz for opportunistic actor resolution on public reads. */
   authz?: AuthzService
+  /** Discovery pipeline signals (DEC-0065); without them `for_you` is a plain shuffle. */
+  signals?: FeedSignals
 }
 
 function parsePositiveInt(value: unknown, defaultValue: number, max: number): number | null {
@@ -151,8 +157,54 @@ function attrFilterValueValid(definition: AttributeDefinitionRow, value: string)
   }
 }
 
+/** Most product ids one `GET /products?ids=` request checks (DEC-0074). */
+const PRODUCT_IDS_MAX = 50
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 export function createDiscoveryController(deps: DiscoveryControllerDeps) {
-  const { repository, events, authz } = deps
+  const { repository, events, authz, signals } = deps
+
+  /**
+   * Orders candidates with the discovery pipeline (DEC-0065) for this visit
+   * and viewer, and returns the ids of one page plus the total. Stores use
+   * only category interest, so "Stores to discover" surfaces stores like the
+   * ones a person engages with rather than the ones they already know.
+   * Boosted items take the Sponsored slots (DEC-0066) and are returned in
+   * `sponsored` so the response can label them.
+   */
+  async function pipelinePage(
+    request: Request,
+    visit: { seed: string },
+    candidates: FeedCandidate[],
+    page: { page: number; limit: number },
+    options: { storesAreItems: boolean },
+  ): Promise<{ ids: string[]; total: number; sponsored: Set<string> }> {
+    const viewerId = await resolveActorUserId(authz, request)
+    const [interestShare, affinity, boosted, sponsoredEvery] = await Promise.all([
+      signals?.loadInterestShare() ?? Promise.resolve(0),
+      viewerId === null || signals === undefined ? Promise.resolve(undefined) : signals.loadAffinity(viewerId),
+      signals?.loadBoosted(options.storesAreItems ? 'store' : 'product') ?? Promise.resolve(new Set<string>()),
+      signals?.loadSponsoredEvery() ?? Promise.resolve(undefined),
+    ])
+    const used: FeedAffinity | undefined = affinity !== undefined && options.storesAreItems
+      ? { stores: new Map(), categories: affinity.categories }
+      : affinity
+    const order = rankFeedWithSponsored(candidates, { seed: visit.seed, interestShare, affinity: used, boosted, sponsoredEvery })
+    const offset = (page.page - 1) * page.limit
+    return { ids: order.ids.slice(offset, offset + page.limit), total: order.ids.length, sponsored: order.sponsored }
+  }
+
+  /**
+   * "Sponsored" label (FR-BILL-011, ODP-0013): every product or store with a
+   * live boost is labelled wherever it appears, not only in Sponsored slots.
+   */
+  const label = <T extends { id: string }>(kind: 'product' | 'store', items: T[]): Promise<Array<T & { sponsored: boolean }>> =>
+    signals === undefined
+      ? Promise.resolve(items.map((item) => ({ ...item, sponsored: false })))
+      : signals.labelSponsored(kind, items)
+
+  const asCandidate = (row: { id: string; store_id: string; category_id: string | null }): FeedCandidate =>
+    ({ id: row.id, storeId: row.store_id, categoryId: row.category_id })
 
   /** Fire-and-forget aggregate; never blocks or fails the request. */
   function trackMetric(categoryId: string | null, noResult: boolean): void {
@@ -370,15 +422,45 @@ export function createDiscoveryController(deps: DiscoveryControllerDeps) {
   return {
     async listProducts(request: Request, response: Response) {
       const query = (request.query ?? {}) as Record<string, unknown>
+      // `ids=a,b,c` (DEC-0074): which of these products are still public, for
+      // lists kept on the device (recently viewed). Other filters are ignored;
+      // nothing is counted as a view or a search.
+      if (query.ids !== undefined) {
+        const ids = typeof query.ids === 'string' ? [...new Set(query.ids.split(',').map((id) => id.trim()).filter((id) => id !== ''))] : []
+        if (ids.length === 0 || ids.length > PRODUCT_IDS_MAX || !ids.every((id) => UUID_PATTERN.test(id))) {
+          sendApiError(response, 400, 'VALIDATION_ERROR', `ids must be 1 to ${PRODUCT_IDS_MAX} product UUIDs, separated by commas.`, request.requestId)
+          return
+        }
+        const rows = await repository.listPublicProductsByIds(ids)
+        const views = rows.map((row) => ({ ...publicProductListItemView(row), sponsored: false }))
+        response.status(200).json(searchEnvelope(views, views.length, 1, ids.length))
+        return
+      }
       const filters = await parseProductQuery(query, request, response, { allowStoreFilter: true })
       if (filters === null) return
 
-      const { items, total } = await repository.listPublicProducts(filters)
+      // `for_you` is the discovery pipeline (DEC-0065). A text query keeps relevance order.
+      let items: PublicProductRow[]
+      let total: number
+      if (filters.sort === 'for_you' && filters.q === undefined) {
+        const visit = parseFeedVisit(request, new Date())
+        if (visit === null) {
+          sendApiError(response, 400, 'VALIDATION_ERROR', FEED_VISIT_ERROR, request.requestId)
+          return
+        }
+        const candidates = await repository.listProductCandidates(filters, FEED_CANDIDATE_LIMIT)
+        const ranked = await pipelinePage(request, visit, candidates.map(asCandidate), filters, { storesAreItems: false })
+        items = await repository.listPublicProductsByIds(ranked.ids)
+        total = ranked.total
+      } else {
+        ({ items, total } = await repository.listPublicProducts(filters))
+      }
       const categoryId = await metricCategoryFor(filters)
       trackMetric(categoryId, total === 0)
       // A text query on the browse endpoint is a search (no query text stored).
       if (filters.q !== undefined) trackSearch(request, total, 'products')
-      response.status(200).json(searchEnvelope(items.map(publicProductListItemView), total, filters.page, filters.limit))
+      const views = await label('product', items.map(publicProductListItemView))
+      response.status(200).json(searchEnvelope(views, total, filters.page, filters.limit))
     },
 
     async getProduct(request: Request, response: Response) {
@@ -410,13 +492,14 @@ export function createDiscoveryController(deps: DiscoveryControllerDeps) {
         target_id: product.id,
         properties: { surface: 'product_detail' },
       })
-      response.status(200).json(publicProductDetailView({
+      const [detail] = await label('product', [publicProductDetailView({
         product,
         attributes,
         variants,
         media,
         store,
-      }))
+      })])
+      response.status(200).json(detail)
     },
 
     async search(request: Request, response: Response) {
@@ -450,9 +533,13 @@ export function createDiscoveryController(deps: DiscoveryControllerDeps) {
         ])
         trackMetric(null, products.total === 0 && stores.total === 0)
         trackSearch(request, products.total + stores.total, 'all')
+        const [productViews, storeViews] = await Promise.all([
+          label('product', products.items.map(publicProductListItemView)),
+          label('store', stores.items.map(publicStoreSearchItemView)),
+        ])
         response.status(200).json({
-          products: searchEnvelope(products.items.map(publicProductListItemView), products.total, page, limit),
-          stores: searchEnvelope(stores.items.map(publicStoreSearchItemView), stores.total, page, limit),
+          products: searchEnvelope(productViews, products.total, page, limit),
+          stores: searchEnvelope(storeViews, stores.total, page, limit),
         })
         return
       }
@@ -460,13 +547,13 @@ export function createDiscoveryController(deps: DiscoveryControllerDeps) {
         const result = await repository.searchProducts(q, page, limit)
         trackMetric(null, result.total === 0)
         trackSearch(request, result.total, 'products')
-        response.status(200).json(searchEnvelope(result.items.map(publicProductListItemView), result.total, page, limit))
+        response.status(200).json(searchEnvelope(await label('product', result.items.map(publicProductListItemView)), result.total, page, limit))
         return
       }
       const result = await repository.searchStores(q, page, limit)
       trackMetric(null, result.total === 0)
       trackSearch(request, result.total, 'stores')
-      response.status(200).json(searchEnvelope(result.items.map(publicStoreSearchItemView), result.total, page, limit))
+      response.status(200).json(searchEnvelope(await label('store', result.items.map(publicStoreSearchItemView)), result.total, page, limit))
     },
 
     /**
@@ -529,7 +616,7 @@ export function createDiscoveryController(deps: DiscoveryControllerDeps) {
 
       const { items, total } = await repository.listPublicProducts({ ...filters, storeId: store.id })
       trackMetric(null, total === 0)
-      response.status(200).json(searchEnvelope(items.map(publicProductListItemView), total, filters.page, filters.limit))
+      response.status(200).json(searchEnvelope(await label('product', items.map(publicProductListItemView)), total, filters.page, filters.limit))
     },
 
     /** GET /users/me/feed/products — newest products from followed stores. */
@@ -543,10 +630,10 @@ export function createDiscoveryController(deps: DiscoveryControllerDeps) {
       const filters = await parseProductQuery(query, request, response, { allowStoreFilter: false })
       if (filters === null) return
       const { items, total } = await repository.listPublicProducts({ ...filters, followedBy: userId, sort: 'newest' })
-      response.status(200).json(searchEnvelope(items.map(publicProductListItemView), total, filters.page, filters.limit))
+      response.status(200).json(searchEnvelope(await label('product', items.map(publicProductListItemView)), total, filters.page, filters.limit))
     },
 
-    /** GET /stores?sort=popular|new — public store directory. */
+    /** GET /stores?sort=for_you|popular|new — public store directory (`for_you`: DEC-0065). */
     async listStores(request: Request, response: Response) {
       const query = (request.query ?? {}) as Record<string, unknown>
       const page = parsePositiveInt(query.page, 1, MAX_PAGE)
@@ -556,12 +643,24 @@ export function createDiscoveryController(deps: DiscoveryControllerDeps) {
         return
       }
       const sortParam = query.sort ?? 'popular'
-      if (sortParam !== 'popular' && sortParam !== 'new') {
-        sendApiError(response, 400, 'VALIDATION_ERROR', 'sort must be popular or new.', request.requestId)
+      if (!(STORE_SORTS as readonly unknown[]).includes(sortParam)) {
+        sendApiError(response, 400, 'VALIDATION_ERROR', `sort must be one of: ${STORE_SORTS.join(', ')}.`, request.requestId)
         return
       }
-      const { items, total } = await repository.listPublicStores({ sort: sortParam, page, limit })
-      response.status(200).json(searchEnvelope(items.map(publicStoreListItemView), total, page, limit))
+      if (sortParam === 'for_you') {
+        const visit = parseFeedVisit(request, new Date())
+        if (visit === null) {
+          sendApiError(response, 400, 'VALIDATION_ERROR', FEED_VISIT_ERROR, request.requestId)
+          return
+        }
+        const candidates = await repository.listStoreCandidates(FEED_CANDIDATE_LIMIT)
+        const ranked = await pipelinePage(request, visit, candidates.map(asCandidate), { page, limit }, { storesAreItems: true })
+        const stores = await repository.listPublicStoresByIds(ranked.ids)
+        response.status(200).json(searchEnvelope(await label('store', stores.map(publicStoreListItemView)), ranked.total, page, limit))
+        return
+      }
+      const { items, total } = await repository.listPublicStores({ sort: sortParam === 'new' ? 'new' : 'popular', page, limit })
+      response.status(200).json(searchEnvelope(await label('store', items.map(publicStoreListItemView)), total, page, limit))
     },
 
     async listCollection(request: Request, response: Response) {
@@ -578,7 +677,7 @@ export function createDiscoveryController(deps: DiscoveryControllerDeps) {
       }
       const rows = await repository.listCollectionProducts(kindParam, limit)
       trackMetric(null, rows.length === 0)
-      response.status(200).json(collectionView(kindParam, rows.map(publicProductListItemView)))
+      response.status(200).json(collectionView(kindParam, await label('product', rows.map(publicProductListItemView))))
     },
   }
 }

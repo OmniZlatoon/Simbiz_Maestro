@@ -36,7 +36,11 @@ const ProductsPage = lazy(() => import('../features/vendor/ProductsPage.tsx').th
 const ProductFormPage = lazy(() => import('../features/vendor/ProductFormPage.tsx').then((m) => ({ default: m.ProductFormPage })))
 const ForgotPasswordPage = lazy(() => import('../features/auth/RecoveryPages.tsx').then((m) => ({ default: m.ForgotPasswordPage })))
 const ActivateAccountPage = lazy(() => import('../features/auth/RecoveryPages.tsx').then((m) => ({ default: m.ActivateAccountPage })))
-const GoogleConfirmPage = lazy(() => import('../features/auth/GoogleConfirmPage.tsx').then((m) => ({ default: m.GoogleConfirmPage })))
+const PlanPage = lazy(() => import('../features/billing/PlanPage.tsx').then((m) => ({ default: m.PlanPage })))
+const PaymentReturnPage = lazy(() => import('../features/billing/PaymentReturnPage.tsx').then((m) => ({ default: m.PaymentReturnPage })))
+const StorePlanTermsPage = lazy(() => import('../features/billing/StorePlanTermsPage.tsx').then((m) => ({ default: m.StorePlanTermsPage })))
+const LegalIndexPage = lazy(() => import('../features/legal/LegalIndexPage.tsx'))
+const LegalDocumentPage = lazy(() => import('../features/legal/LegalDocumentPage.tsx'))
 const VerifyEmailPage = lazy(() => import('../features/auth/EmailVerification.tsx').then((m) => ({ default: m.VerifyEmailPage })))
 
 function Lazy({ children }: { children: ReactNode }) {
@@ -66,7 +70,6 @@ function App() {
                   {/* Reset links are no longer sent (codes replaced them); old links land on the code flow. */}
                   <Route path="auth/reset-password" element={<Navigate to="/auth/forgot-password" replace />} />
                   <Route path="auth/activate" element={<Lazy><ActivateAccountPage /></Lazy>} />
-                  <Route path="auth/google/confirm" element={<Lazy><GoogleConfirmPage /></Lazy>} />
                   <Route path="auth/verify-email" element={<Lazy><VerifyEmailPage /></Lazy>} />
                   <Route element={<AppShell />}>
                     <Route index element={<HomePage />} />
@@ -86,6 +89,10 @@ function App() {
                     <Route path="create/post" element={<RequireAuth><Lazy><PostComposerPage /></Lazy></RequireAuth>} />
                     <Route path="create/status" element={<RequireAuth><Lazy><StatusComposerPage /></Lazy></RequireAuth>} />
                     <Route path="vendor/onboarding" element={<Lazy><VendorOnboardingPage /></Lazy>} />
+                    <Route path="terms/store-plans" element={<Lazy><StorePlanTermsPage /></Lazy>} />
+                    <Route path="legal" element={<Lazy><LegalIndexPage /></Lazy>} />
+                    <Route path="legal/store-plans" element={<Navigate to="/terms/store-plans" replace />} />
+                    <Route path="legal/:slug" element={<Lazy><LegalDocumentPage /></Lazy>} />
                     <Route path="vendor" element={<RequireVendor><Lazy><StudioLayout /></Lazy></RequireVendor>}>
                       <Route index element={<Lazy><StudioOverviewPage /></Lazy>} />
                       <Route path="stores" element={<Lazy><StudioStoresPage /></Lazy>} />
@@ -95,6 +102,8 @@ function App() {
                       <Route path="products/new" element={<Lazy><ProductFormPage /></Lazy>} />
                       <Route path="products/:productId" element={<Lazy><ProductFormPage /></Lazy>} />
                       <Route path="posts" element={<Lazy><StudioPostsPage /></Lazy>} />
+                      <Route path="plan" element={<Lazy><PlanPage /></Lazy>} />
+                      <Route path="plan/return" element={<Lazy><PaymentReturnPage /></Lazy>} />
                     </Route>
                     <Route path="*" element={<NotFoundPage />} />
                   </Route>

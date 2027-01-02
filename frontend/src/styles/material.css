@@ -1,0 +1,190 @@
+/*
+ * Google-product look for the main content (DEC-0069): a Material 3 layer.
+ *
+ * Applies to the page content (.shell-main, .studio-main, .auth-page) and to
+ * floating panels (dialogs, sheets, menus, toasts). The sidebar, top bar and
+ * bottom bar are left as they are.
+ *
+ * - Type: Google Sans at regular weight for headlines, medium (500) for
+ *   titles, labels and buttons; no tight tracking.
+ * - Shape: the M3 scale (12 / 16 / 28 px); pill buttons and chips.
+ * - Surfaces stay tonal with no outlines (DEC-0044); fields stay filled.
+ *   Only segmented buttons keep an outline, because it separates the choices.
+ * - Selection is neutral and tonal with a check mark; purple stays on the
+ *   single main action of a view (DEC-0026).
+ *
+ * Loaded last (main.tsx), after glass.css, so these rules win.
+ */
+
+:root {
+  --g-selected: color-mix(in srgb, var(--color-text) 16%, transparent);
+  --g-selected-hover: color-mix(in srgb, var(--color-text) 20%, transparent);
+}
+
+:is(.shell-main, .studio-main, .auth-page, .modal, .drawer, .dropdown__menu, .toast) {
+  --weight-semibold: 500;
+  --weight-bold: 500;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 28px;
+}
+
+/* ---------- Type ---------- */
+
+:is(.shell-main, .studio-main, .auth-page, .modal, .drawer) :is(h1, h2, h3, h4) { letter-spacing: 0; }
+:is(.shell-main, .studio-main, .auth-page, .modal, .drawer) :is(h1, h2) { font-weight: 400; }
+:is(.shell-main, .studio-main, .auth-page, .modal, .drawer) :is(h3, h4) { font-weight: 500; }
+
+:is(.shell-main, .studio-main, .auth-page) :is(.page-head, .studio-head, .auth-content, .not-found) h1 { font-size: 1.75rem; line-height: 1.25; }
+@media (min-width: 1024px) {
+  :is(.shell-main, .studio-main) :is(.page-head, .studio-head, .not-found) h1 { font-size: 2.25rem; line-height: 1.22; }
+}
+
+/* Section titles: M3 "title large" */
+:is(.shell-main, .studio-main) :is(.section-head h2, .section-header__title) { font-size: 1.25rem; font-weight: 400; line-height: 1.3; }
+@media (min-width: 1024px) {
+  :is(.shell-main, .studio-main) :is(.section-head h2, .section-header__title) { font-size: 1.375rem; }
+}
+:is(.shell-main, .studio-main) .studio-card__head h2 { font-size: 1.125rem; font-weight: 400; }
+:is(.shell-main, .studio-main) .panel__head :is(h2, h3) { font-weight: 500; }
+
+/* Eyebrows read as quiet labels, not shouted caps. */
+:is(.shell-main, .studio-main, .auth-page) .eyebrow {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  text-transform: none;
+}
+
+:is(.shell-main, .studio-main) :is(.kpi__value, .stat-tile__value) { font-weight: 400; letter-spacing: 0; }
+
+:is(.shell-main, .studio-main, .auth-page, .modal, .drawer) :is(.badge, .field__label, .card__title, .tabs__tab, .pagination__btn, .section-header__action) { font-weight: 500; }
+:is(.shell-main, .studio-main, .auth-page, .modal, .drawer) .badge { letter-spacing: 0.01em; }
+
+/* ---------- Buttons ---------- */
+
+:is(.shell-main, .studio-main, .auth-page, .modal, .drawer, .toast) .btn { font-weight: 500; letter-spacing: 0.01em; }
+:is(.shell-main, .studio-main, .auth-page, .modal, .drawer, .toast) .btn:active:not(:disabled) { transform: none; }
+:is(.shell-main, .studio-main, .auth-page, .modal, .drawer) .btn--primary { box-shadow: none; }
+:is(.shell-main, .studio-main, .auth-page, .modal, .drawer) .btn--primary:hover:not(:disabled) { box-shadow: var(--shadow-sm); }
+:is(.shell-main, .studio-main, .auth-page, .modal, .drawer) .btn--md { height: 2.5rem; padding: 0 1.25rem; }
+
+/* Store tiles: one neutral Follow per tile; purple stays for the page's main action. */
+.shell-main .stile__btn { min-height: 40px; font-weight: 500; }
+.shell-main .stile__btn:not(.stile__btn--quiet) { background: var(--color-text); color: var(--color-bg); }
+.shell-main .stile__btn:not(.stile__btn--quiet):hover:not(:disabled) { background: var(--color-text); filter: brightness(0.88); }
+
+/* ---------- Fields (M3 filled) ---------- */
+
+:is(.shell-main, .studio-main, .auth-page, .modal, .drawer) .field { gap: 0.5rem; }
+:is(.shell-main, .studio-main, .auth-page, .modal, .drawer) .field__control {
+  min-height: 3rem;
+  padding-inline: 1rem;
+  border-radius: 12px;
+}
+:is(.shell-main, .studio-main, .auth-page, .modal, .drawer) textarea.field__control { padding-block: 0.75rem; }
+:is(.shell-main, .studio-main, .auth-page, .modal, .drawer) .field__control:focus { box-shadow: inset 0 0 0 1px var(--color-primary); }
+:is(.shell-main, .studio-main, .auth-page, .modal, .drawer) .field__control--error:focus { box-shadow: inset 0 0 0 1px var(--color-danger); }
+:is(.shell-main, .studio-main, .auth-page, .modal, .drawer) .phone-field__country:focus-within { box-shadow: inset 0 0 0 1px var(--color-primary); }
+:is(.shell-main, .studio-main, .auth-page, .modal, .drawer) :is(.field__hint, .field__error) { font-size: var(--text-sm); line-height: 1.43; }
+
+/* ---------- Chips (M3 filter chips) ---------- */
+
+:is(.shell-main, .studio-main, .modal, .drawer) :is(.pill, .chip) { height: 2.25rem; font-weight: 500; }
+:is(.shell-main, .studio-main, .modal, .drawer) .chip { padding-block: 0; }
+:is(.shell-main, .studio-main, .modal, .drawer) :is(.pill, .chip):hover { border-color: transparent; color: var(--color-text); background: var(--color-fill-hover); }
+:is(.shell-main, .studio-main, .modal, .drawer) :is(.pill.active, .pill[aria-pressed="true"], .pill[aria-selected="true"], .chip--active),
+:is(.shell-main, .studio-main, .modal, .drawer) :is(.pill.active, .pill[aria-pressed="true"], .pill[aria-selected="true"], .chip--active):hover {
+  border-color: transparent;
+  background: var(--g-selected);
+  color: var(--color-text);
+}
+:is(.shell-main, .studio-main, .modal, .drawer) :is(.pill.active, .pill[aria-pressed="true"], .pill[aria-selected="true"], .chip--active)::before {
+  content: "";
+  flex-shrink: 0;
+  width: 0.3em;
+  height: 0.6em;
+  margin: -0.15em 0.15em 0 0.05em;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+/* ---------- Segmented buttons ---------- */
+
+:is(.shell-main, .studio-main, .modal, .drawer) .segmented {
+  gap: 0;
+  padding: 0;
+  border: 1px solid var(--color-outline);
+  background: transparent;
+  overflow: hidden;
+}
+:is(.shell-main, .studio-main, .modal, .drawer) .segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 2.5rem;
+  border-radius: 0;
+  color: var(--color-text);
+  font-weight: 500;
+}
+:is(.shell-main, .studio-main, .modal, .drawer) .segmented button + button { border-left: 1px solid var(--color-outline); }
+:is(.shell-main, .studio-main, .modal, .drawer) .segmented button:hover { background: var(--color-fill); }
+:is(.shell-main, .studio-main, .modal, .drawer) .segmented button[aria-selected="true"] { background: var(--g-selected); color: var(--color-text); }
+:is(.shell-main, .studio-main, .modal, .drawer) .segmented button[aria-selected="true"]::before {
+  content: "";
+  width: 0.3em;
+  height: 0.6em;
+  margin: -0.15em 0.15em 0 0;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+/* ---------- Tabs & pagination ---------- */
+
+:is(.shell-main, .studio-main) .tabs__tab { padding-inline: 1.25rem; }
+:is(.shell-main, .studio-main) .tabs__tab--active::after { height: 3px; border-radius: 3px 3px 0 0; }
+:is(.shell-main, .studio-main) .pagination__btn { border-radius: var(--radius-full); }
+
+/* ---------- Cards ---------- */
+
+:is(.shell-main, .studio-main) .card--interactive:hover { transform: none; }
+
+/* ---------- Empty states ---------- */
+
+:is(.shell-main, .studio-main) .empty {
+  border: 0;
+  border-radius: var(--radius-xl);
+  background: var(--g-container);
+}
+:is(.shell-main, .studio-main) .empty__icon { width: 56px; height: 56px; background: var(--g-container-highest); }
+:is(.shell-main, .studio-main) .empty h3 { font-size: 1.125rem; font-weight: 400; }
+:is(.shell-main, .studio-main) .empty-state__icon { background: var(--g-container-high); color: var(--color-text-secondary); }
+:is(.shell-main, .studio-main) .empty-state__title { font-weight: 400; }
+
+/* ---------- Dialogs & sheets (M3) ---------- */
+
+.modal { border-radius: 28px; }
+.modal__header { padding: 1.5rem 1.5rem 1rem; border-bottom: 0; }
+.modal__title { font-size: 1.5rem; font-weight: 400; line-height: 1.33; }
+.modal__body { padding: 0.25rem 1.5rem 1rem; }
+.modal__footer { padding: 1rem 1.5rem 1.5rem; border-top: 0; }
+.drawer__title { font-size: 1.375rem; font-weight: 400; }
+.dropdown__menu { padding: 0.5rem 0; }
+.dropdown__item { min-height: 2.75rem; border-radius: 0; padding-inline: 1rem; }
+
+/* Emphasis in running text is medium, as in Google products. */
+:is(.shell-main, .studio-main, .auth-page, .modal, .drawer, .toast) :is(strong, b) { font-weight: 500; }
+
+/* Store tiles keep FR-0202's primary-colour logo placeholder and bold name
+   until the product owner decides otherwise (ODP-0016). */
+.shell-main .stile__name { font-weight: 700; }
+
+/* Settings: the "choose a setting" placeholder is a quiet tonal panel. */
+.shell-main .settings__placeholder { border: 0; border-radius: var(--radius-xl); background: var(--g-container); }
+
+/* Product page title: M3 headline on phones, display size on desktop. */
+.shell-main .pd-title { font-size: 1.5rem; line-height: 1.25; }
+@media (min-width: 1024px) { .shell-main .pd-title { font-size: 2rem; } }

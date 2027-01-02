@@ -77,7 +77,7 @@ This document contains all constraints (CON-XXXX) for the Local Goods Discovery 
 | ID | Constraint | Type | Source | Impact | Related FR/BR/DEC | Status |
 |----|------------|------|--------|--------|-------------------|--------|
 | CON-0031 | Pilot cohort: 70–80 vendors with ~1,000 products each | Operational | SRS §6.1, NFR-0010 | Initial scale targets; no over-engineering for launch | NFR-0010 | Confirmed |
-| CON-0032 | Pilot is free; monetization only after value validated | Operational | DEC-0006, BR-0028 | No billing integration for pilot; feature flags for paid features | FR-0089, BR-0028, DEC-0006 | Confirmed |
+| CON-0032 | Pilot is free; monetization only after value validated | Operational | DEC-0006, BR-0028 | No billing integration for pilot; feature flags for paid features | FR-0089, BR-0028, DEC-0006 | **Superseded** by DEC-0064 and DEC-0067 (2027-01-02): Fapshi vendor-to-platform payments are built; buyer payments stay excluded (CON-0004, CON-0044) |
 | CON-0033 | All commercial parameters configurable via feature flags | Operational | DEC-0006, CON-0018, BR-0027, BR-0029 | Prices, limits, credits change without deployment | FR-0018, BR-0027, DEC-0006 | Confirmed |
 | CON-0034 | Backup: daily automated PostgreSQL backups retained 30 days | Operational | NFR-0045, SRS §15.5 | Backup infrastructure required; retention policy | NFR-0045 | Open |
 | CON-0035 | Backup: weekly full + daily incremental strategy | Operational | NFR-0046, SRS §15.5 | Backup job scheduling; storage planning | NFR-0046 | Open |

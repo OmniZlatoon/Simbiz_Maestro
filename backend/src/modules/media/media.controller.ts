@@ -1,4 +1,6 @@
 import type { Request, Response } from 'express'
+import type { Pool } from 'pg'
+import { storeOnPaidPlan } from '../../platform/billing/ownership.ts'
 import { collectMatchingIds, readBulkTarget, readReason } from '../../platform/http/bulk.ts'
 import { sendApiError } from '../../platform/http/errors.ts'
 import type { MediaProvider, UploadTicket } from './media.provider.ts'
@@ -39,7 +41,8 @@ export interface MediaControllerDeps {
   uploadTtlSeconds: number
   /** Longest accepted video in seconds (posts and statuses, DEC-0037). */
   maxVideoSeconds: number
-  autoApprove: boolean
+  /** Plan checks (DEC-0072); absent in unit tests, where no store is paid. */
+  db?: Pick<Pool, 'query'>
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -47,7 +50,12 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 export function createMediaController(deps: MediaControllerDeps) {
-  const { repository, provider, maxUploadBytes, uploadTtlSeconds, maxVideoSeconds, autoApprove } = deps
+  const { repository, provider, maxUploadBytes, uploadTtlSeconds, maxVideoSeconds } = deps
+
+  /** Media of a store on a paid plan is the owner's (DEC-0072): staff cannot remove it. */
+  async function ownedByPaidStore(storeId: string | null): Promise<boolean> {
+    return deps.db === undefined ? false : storeOnPaidPlan(deps.db, storeId)
+  }
 
   function videoTooLong(durationSec: number): boolean {
     return durationSec > maxVideoSeconds + VIDEO_DURATION_TOLERANCE_SECONDS
@@ -278,7 +286,9 @@ export function createMediaController(deps: MediaControllerDeps) {
       }
     }
 
-    const status: MediaStatus = autoApprove ? 'approved' : 'pending'
+    // Uploads are public at once (DEC-0072): staff review comes afterwards,
+    // and only for stores that are not on a paid plan.
+    const status: MediaStatus = 'approved'
     try {
       const asset = await repository.createMediaAsset({
         provider: provider.name,
@@ -437,7 +447,14 @@ export function createMediaController(deps: MediaControllerDeps) {
       repository.listMediaAssetsForModeration({ status, limit, offset }),
       repository.countMediaAssetsForModeration(status),
     ])
-    response.status(200).json({ items: items.map(mediaAssetView), total })
+    const paid = new Map<string, boolean>()
+    for (const storeId of new Set(items.map((asset) => asset.store_id).filter((id): id is string => id !== null))) {
+      paid.set(storeId, await ownedByPaidStore(storeId))
+    }
+    response.status(200).json({
+      items: items.map((asset) => ({ ...mediaAssetView(asset), owner_paid_plan: asset.store_id !== null && paid.get(asset.store_id) === true })),
+      total,
+    })
   }
 
   // ------------------------------------------------------------------
@@ -489,7 +506,12 @@ export function createMediaController(deps: MediaControllerDeps) {
     const skipped: { id: string; reason: string }[] = []
     const cleanup: { publicId: string; kind: 'image' | 'video' }[] = []
     for (const id of ids.ids) {
-      const asset = await repository.findMediaAssetById(id)
+      const found = await repository.findMediaAssetById(id)
+      if (found !== null && (await ownedByPaidStore(found.store_id))) {
+        skipped.push({ id, reason: 'Its store is on a paid plan, so the owner decides what it shows.' })
+        continue
+      }
+      const asset = found
       const removed = asset === null ? null : await repository.softDeleteMediaAsset(id)
       if (asset === null || removed === null) {
         skipped.push({ id, reason: 'This file no longer exists.' })
@@ -558,6 +580,10 @@ export function createMediaController(deps: MediaControllerDeps) {
     }
     if (existing.status === 'removed') {
       sendError(response, request, 409, 'INVALID_STATUS_TRANSITION', 'Cannot moderate a removed media asset.')
+      return
+    }
+    if (action === 'reject' && (await ownedByPaidStore(existing.store_id))) {
+      sendError(response, request, 403, 'PAID_STORE_CONTENT', 'This store is on a paid plan, so its owner decides what it shows. Suspend the store if it breaks the rules.')
       return
     }
 

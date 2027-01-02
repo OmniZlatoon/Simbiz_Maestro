@@ -720,3 +720,141 @@ test('link preview helpers: paths, Cloudinary cards, text length, store wording'
   assert.equal(store.description, '1 product · Douala, Cameroon — Browse Ama Shop on SiMBBiZ and contact the store directly.')
   assert.equal(store.image, null)
 })
+
+// ---------------------------------------------------------------------------
+// Discovery pipeline for products and stores (DEC-0065)
+
+async function pipelineIds(path, token) {
+  const ids = []
+  for (let page = 1; page <= 50; page += 1) {
+    const separator = path.includes('?') ? '&' : '?'
+    const result = await api('GET', `${path}${separator}page=${page}&limit=7`, { token })
+    assert.equal(result.status, 200, JSON.stringify(result.body))
+    ids.push(...result.body.items.map((item) => item.id))
+    if (!result.body.has_next) break
+  }
+  return ids
+}
+
+async function setInterestShare(value) {
+  await pool.query(
+    `INSERT INTO platform_config (key, value) VALUES ('discovery.interest_share', $1::jsonb)
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+    [JSON.stringify(value)],
+  )
+}
+
+async function pipelineStore(label, categoryId) {
+  const { user, tokens } = await registerAndLogin()
+  const onboarded = await onboardVendor(tokens.access_token, {
+    business_name: `T7 Pipeline ${label} ${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  })
+  await activateVendorStore(onboarded.vendor.id, onboarded.main_store.id)
+  await pool.query('UPDATE stores SET category_id = $2 WHERE id = $1', [onboarded.main_store.id, categoryId])
+  const productIds = []
+  for (let index = 0; index < 4; index += 1) {
+    const created = await createProduct(tokens.access_token, onboarded.main_store.id, {
+      name: `T7 Pipeline ${label} item ${index} ${Math.random().toString(36).slice(2, 8)}`,
+      category_id: categoryId,
+    })
+    assert.equal(created.status, 201, JSON.stringify(created.body))
+    await publishViaSql(created.body.id)
+    productIds.push(created.body.id)
+  }
+  return { user, storeId: onboarded.main_store.id, storeSlug: onboarded.main_store.slug, productIds }
+}
+
+dbTest('for_you: products and stores in pipeline order, fixed per visit, personalised', async () => {
+  await ensureFixture()
+  const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  const freshCategory = async (label) => (await pool.query(
+    `INSERT INTO categories (slug, names, is_physical_goods, allows_services)
+     VALUES ($1, $2, true, false) RETURNING id`,
+    [`t7-pipe-${label}-${stamp}`, JSON.stringify({ en: `T7 Pipe ${label}`, fr: `T7 Pipe ${label}` })],
+  )).rows[0].id
+  const likedCategory = await freshCategory('liked')
+  const otherCategory = await freshCategory('other')
+  const liked = await pipelineStore('A', likedCategory)
+  const other = await pipelineStore('B', otherCategory)
+  const sameCategory = await pipelineStore('C', likedCategory)
+  const viewer = await registerAndLogin()
+  const viewerToken = viewer.tokens.access_token
+  const ours = [...liked.productIds, ...other.productIds, ...sameCategory.productIds]
+
+  // Guests: every public product once, the same order for the same visit seed.
+  const first = await pipelineIds('/api/v1/products?sort=for_you&seed=products-visit-01')
+  assert.deepEqual(first, await pipelineIds('/api/v1/products?sort=for_you&seed=products-visit-01'))
+  assert.equal(new Set(first).size, first.length, 'no product may repeat across pages')
+  for (const id of ours) assert.ok(first.includes(id))
+  const newest = await pipelineIds('/api/v1/products?sort=newest')
+  assert.deepEqual(new Set(first), new Set(newest), 'for_you covers exactly the public products')
+  const secondVisit = await pipelineIds('/api/v1/products?sort=for_you&seed=products-visit-02')
+  assert.notDeepEqual(first.filter((id) => ours.includes(id)), secondVisit.filter((id) => ours.includes(id)))
+
+  // Filters still apply.
+  const storeOnly = await pipelineIds(`/api/v1/products?sort=for_you&seed=products-visit-01&store=${liked.storeSlug}`)
+  assert.deepEqual(new Set(storeOnly), new Set(liked.productIds))
+
+  // A text query keeps relevance order; a bad seed is refused.
+  assert.equal((await api('GET', '/api/v1/products?sort=for_you&q=bamboo')).status, 200)
+  assert.equal((await api('GET', '/api/v1/products?sort=for_you&seed=bad')).status, 400)
+  assert.equal((await api('GET', '/api/v1/stores?sort=for_you&seed=bad')).status, 400)
+  assert.equal((await api('GET', '/api/v1/stores?sort=trending')).status, 400)
+
+  // Stores: each directory store once, fixed per visit.
+  const storesFirst = await pipelineIds('/api/v1/stores?sort=for_you&seed=stores-visit-01')
+  assert.deepEqual(storesFirst, await pipelineIds('/api/v1/stores?sort=for_you&seed=stores-visit-01'))
+  assert.equal(new Set(storesFirst).size, storesFirst.length)
+  const popularStores = await pipelineIds('/api/v1/stores?sort=popular')
+  assert.deepEqual(new Set(storesFirst), new Set(popularStores))
+
+  try {
+    // The viewer likes A's products: with every slot for interests, A's
+    // products and those in the same category (C) lead the product feed.
+    for (const productId of liked.productIds) {
+      await pool.query(`INSERT INTO likes (user_id, target_type, target_id) VALUES ($1, 'product', $2)`, [viewer.user.id, productId])
+    }
+    await setInterestShare(100)
+    const personal = await pipelineIds('/api/v1/products?sort=for_you&seed=products-visit-03', viewerToken)
+    const interest = new Set([...liked.productIds, ...sameCategory.productIds])
+    assert.ok(personal.slice(0, 8).every((id) => interest.has(id)), JSON.stringify(personal.slice(0, 8)))
+    for (const id of other.productIds) assert.ok(personal.indexOf(id) >= 8)
+
+    // Stores use category interest only: A and C (same category) lead.
+    const personalStores = await pipelineIds('/api/v1/stores?sort=for_you&seed=stores-visit-02', viewerToken)
+    assert.deepEqual(new Set(personalStores.slice(0, 2)), new Set([liked.storeId, sameCategory.storeId]), JSON.stringify(personalStores.slice(0, 4)))
+  } finally {
+    await setInterestShare(70)
+  }
+})
+
+dbTest('ids lookup: only products still public come back, in the order asked (DEC-0074)', async () => {
+  const { tokens, storeId, products } = await ensureFixture()
+  const created = await createProduct(tokens.access_token, storeId, {
+    name: `T7 Soon Deleted ${Date.now()}`,
+    description: 'Deleted by its vendor',
+    price_minor_units: 700,
+    category_id: plainCategoryId,
+    attributes: {},
+  })
+  assert.equal(created.status, 201, JSON.stringify(created.body))
+  await publishViaSql(created.body.id)
+  const gone = created.body.id
+  const before = await api('GET', `/api/v1/products?ids=${gone},${products.board.id}`)
+  assert.deepEqual(before.body.items.map((item) => item.id), [gone, products.board.id])
+
+  // A vendor unpublishes, then deletes.
+  assert.equal((await api('POST', `/api/v1/vendor/products/${gone}/unpublish`, { token: tokens.access_token })).status, 200)
+  const deleted = await api('DELETE', `/api/v1/vendor/products/${gone}`, { token: tokens.access_token })
+  assert.equal(deleted.status, 200, JSON.stringify(deleted.body))
+  const missing = '00000000-0000-4000-8000-000000000000'
+  const after = await api('GET', `/api/v1/products?ids=${products.knife.id},${gone},${products.draft.id},${missing},${products.board.id}`)
+  assert.equal(after.status, 200, JSON.stringify(after.body))
+  assert.deepEqual(after.body.items.map((item) => item.id), [products.knife.id, products.board.id])
+  assert.equal(after.body.items[0].sponsored, false)
+
+  assert.equal((await api('GET', '/api/v1/products?ids=')).status, 400)
+  assert.equal((await api('GET', '/api/v1/products?ids=not-a-uuid')).status, 400)
+  const tooMany = Array.from({ length: 51 }, (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`).join(',')
+  assert.equal((await api('GET', `/api/v1/products?ids=${tooMany}`)).status, 400)
+})

@@ -13,10 +13,12 @@ export interface StatTileProps {
   slot?: number
   hint?: string
   to?: string
+  /** How to show the value and the previous one (default: a plain number). */
+  format?: (value: number) => string
 }
 
 /** Hero number with its change against the previous period. */
-export function StatTile({ label, value, previous, goodWhen = 'up', trend, slot = 0, hint, to }: StatTileProps) {
+export function StatTile({ label, value, previous, goodWhen = 'up', trend, slot = 0, hint, to, format = formatNumber }: StatTileProps) {
   const change = previous === undefined ? undefined : percentChange(value, previous)
   let delta = null
   if (change !== undefined) {
@@ -30,7 +32,7 @@ export function StatTile({ label, value, previous, goodWhen = 'up', trend, slot 
         <span className={`delta delta--${tone}`}>
           {direction !== 'flat' && <Icon name={direction === 'up' ? 'trending' : 'chevron-down'} size={14} />}
           {direction === 'flat' ? 'No change' : `${rounded > 0 ? '+' : ''}${rounded}%`}
-          <span className="delta__base"> vs previous {formatNumber(previous ?? 0)}</span>
+          <span className="delta__base"> vs previous {format(previous ?? 0)}</span>
         </span>
       )
     }
@@ -38,7 +40,7 @@ export function StatTile({ label, value, previous, goodWhen = 'up', trend, slot 
   const body = (
     <>
       <p className="stat__label" title={hint}>{label}</p>
-      <p className="stat__value">{formatNumber(value)}</p>
+      <p className="stat__value">{format(value)}</p>
       {delta}
       {trend !== undefined && <Sparkline values={trend} slot={slot} />}
     </>

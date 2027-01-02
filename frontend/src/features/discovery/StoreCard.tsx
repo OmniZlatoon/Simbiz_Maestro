@@ -15,6 +15,7 @@ export function StoreCard({ store }: { store: StoreListItem }) {
           <div className="scard__name">{store.name}</div>
           <div className="scard__loc">{location || 'Local store'}</div>
         </div>
+        {store.sponsored ? <span className="sponsored-tag scard__tag">Sponsored</span> : null}
       </div>
       <p className="scard__desc">{store.description ?? 'Browse this store’s latest products.'}</p>
       <div className="scard__stats">

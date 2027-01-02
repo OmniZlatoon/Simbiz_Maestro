@@ -23,6 +23,10 @@ const AuditPage = lazy(() => import('./pages/AuditPage.tsx'))
 const StoresPage = lazy(() => import('./pages/StoresPage.tsx'))
 const CataloguePage = lazy(() => import('./pages/CataloguePage.tsx'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage.tsx'))
+const BoostsPage = lazy(() => import('./pages/BoostsPage.tsx'))
+const BillingPage = lazy(() => import('./pages/BillingPage.tsx'))
+const LegalPage = lazy(() => import('./pages/LegalPage.tsx'))
+const LegalEditorPage = lazy(() => import('./pages/LegalEditorPage.tsx'))
 const AppearancePage = lazy(() => import('./pages/AppearancePage.tsx'))
 const AccountPage = lazy(() => import('./pages/AccountPage.tsx'))
 const ComingSoonPage = lazy(() => import('./pages/ComingSoonPage.tsx'))
@@ -59,7 +63,11 @@ function SignedInRoutes() {
         <Route path="audit" element={<Page permission={PERMISSIONS.audit}><AuditPage /></Page>} />
         <Route path="stores" element={<Page permission={PERMISSIONS.stores}><StoresPage /></Page>} />
         <Route path="catalogue" element={<Page permission={PERMISSIONS.catalogue}><CataloguePage /></Page>} />
+        <Route path="boosts" element={<Page permission={PERMISSIONS.boosts}><BoostsPage /></Page>} />
+        <Route path="billing" element={<Page permission={PERMISSIONS.billingView}><BillingPage /></Page>} />
         <Route path="settings" element={<Page permission={PERMISSIONS.config}><SettingsPage /></Page>} />
+        <Route path="legal" element={<Page permission={PERMISSIONS.legal}><LegalPage /></Page>} />
+        <Route path="legal/:id" element={<Page permission={PERMISSIONS.legal}><LegalEditorPage /></Page>} />
         <Route path="ambassadors" element={<Page permission={PERMISSIONS.staff}><ComingSoonPage /></Page>} />
         <Route path="appearance" element={<Page><AppearancePage /></Page>} />
         <Route path="account" element={<Page><AccountPage /></Page>} />

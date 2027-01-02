@@ -6,15 +6,17 @@
  * 1. Greeting + search (mobile; tablet/desktop search lives in the top bar)
  *    and category shortcuts.
  * 2. Spotlight — the top trending finds in an editorial mosaic.
- * 3. Trending now (engagement-ranked collection).
- * 4. From stores you follow (signed-in, when following).
- * 5. Reels row.
- * 6. Popular stores.
- * 7. Recently viewed (on-device history).
- * 8. Shop by category.
- * 9. New arrivals — paginated grid (stops after a few pages and hands off to
+ * 3. Picked for you — the discovery pipeline (DEC-0065): a shuffle fixed per
+ *    visit that leans on what the person follows and likes.
+ * 4. Trending now (engagement-ranked collection).
+ * 5. From stores you follow (signed-in, when following).
+ * 6. Reels row.
+ * 7. Stores to discover — the same pipeline over the store directory.
+ * 8. Recently viewed (on-device history).
+ * 9. Shop by category.
+ * 10. New arrivals — paginated grid (stops after a few pages and hands off to
  *    Explore so the page never becomes an endless scroll).
- * 10. Open-a-store invitation (non-vendors).
+ * 11. Open-a-store invitation (non-vendors).
  */
 
 import { useState, type FormEvent } from 'react'
@@ -29,6 +31,8 @@ import { qk } from '../../app/query.ts'
 import { useInfiniteFeed } from '../../app/use-infinite-feed.ts'
 import { InfiniteSentinel } from '../../app/infinite.tsx'
 import {
+  checkPublicProducts,
+  feedVisit,
   listCategories,
   listCollection,
   listFollowingProducts,
@@ -39,7 +43,7 @@ import {
 import { formatPrice, localizedName, type Post, type ProductListItem, type StoreListItem } from '../types.ts'
 import { ProductGrid } from './ProductCard.tsx'
 import { StoreFollowTile } from './StoreFollowTile.tsx'
-import { readRecentlyViewed } from './recent.ts'
+import { keepRecentlyViewed, readRecentlyViewed } from './recent.ts'
 import { useEngagementState } from '../social/engagement.ts'
 
 const NEW_ARRIVALS_MAX_PAGES = 4
@@ -115,6 +119,7 @@ function ReelThumb({ reel }: { reel: Post }) {
         <img src={media.secure_url} alt="" loading="lazy" />
       ) : null}
       <span className="reel-thumb__shade" />
+      {reel.sponsored ? <span className="sponsored-tag sponsored-tag--media reel-thumb__tag">Sponsored</span> : null}
       <span className="reel-thumb__play"><Icon name={media?.kind === 'video' ? 'play' : 'image'} size={16} /></span>
       <span className="reel-thumb__store">
         <Avatar name={reel.store.name} src={reel.store.logo_url} size={22} />
@@ -129,12 +134,27 @@ export function HomePage() {
   const vendor = useVendor()
   const canOpen = useCanOpenStore()
   const signedIn = status === 'authenticated'
-  const [recent] = useState(readRecentlyViewed)
+  // Recently viewed, checked against the public list first so a deleted or
+  // hidden product never shows (DEC-0074). Offline, the device list is shown.
+  const [stored] = useState(readRecentlyViewed)
+  const recentIds = stored.map((item) => item.id)
+  const recentCheck = useQuery({
+    queryKey: ['recent-check', recentIds.join(',')],
+    queryFn: async () => keepRecentlyViewed(recentIds, (await checkPublicProducts(recentIds)).items),
+    enabled: recentIds.length > 0,
+    staleTime: 60_000,
+  })
+  const recent = recentCheck.data ?? (recentCheck.isError ? stored : [])
 
   const categories = useQuery({ queryKey: qk.categories, queryFn: listCategories, staleTime: 10 * 60_000 })
   const trending = useQuery({ queryKey: qk.collection('trending'), queryFn: () => listCollection('trending', 12) })
   const reels = useQuery({ queryKey: [...qk.reels, 'home'], queryFn: () => listReels(1, 12) })
-  const stores = useQuery({ queryKey: qk.stores('popular'), queryFn: () => listStores('popular', 1, 12) })
+  const visitSeed = feedVisit().seed
+  const picked = useQuery({
+    queryKey: [...qk.products({ sort: 'for_you' }), 'home', visitSeed],
+    queryFn: () => listProducts({ sort: 'for_you', page: 1, limit: 12 }),
+  })
+  const stores = useQuery({ queryKey: [...qk.stores('for_you'), 'home', visitSeed], queryFn: () => listStores('for_you', 1, 12) })
   const following = useQuery({
     queryKey: [...qk.followingProducts, 'home'],
     queryFn: () => listFollowingProducts(1, 12),
@@ -178,6 +198,13 @@ export function HomePage() {
         <Spotlight items={trendingItems} />
       ) : null}
 
+      {(picked.data?.items.length ?? 0) > 0 ? (
+        <section className="section" aria-labelledby="picked-title">
+          <SectionHead id="picked-title" title="Picked for you" subtitle="A fresh mix from local stores" to="/explore" />
+          <ProductGrid items={picked.data?.items ?? []} layout="rail" />
+        </section>
+      ) : null}
+
       <section className="section" aria-labelledby="trending-title">
         <SectionHead id="trending-title" title="Trending now" subtitle="Popular with shoppers this week" to="/explore?sort=trending" />
         {trending.isPending ? (
@@ -209,7 +236,7 @@ export function HomePage() {
 
       {(stores.data?.items.length ?? 0) > 0 ? (
         <section className="section" aria-labelledby="stores-title">
-          <SectionHead id="stores-title" title="Popular stores" subtitle="Most followed on SiMBBiZ" to="/explore?tab=stores" />
+          <SectionHead id="stores-title" title="Stores to discover" subtitle="A fresh mix of stores on SiMBBiZ" to="/explore?tab=stores" />
           <PopularStoresRail stores={stores.data?.items ?? []} />
         </section>
       ) : null}

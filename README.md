@@ -77,9 +77,8 @@ authenticator app is optional unless `ADMIN_MFA_REQUIRED=true` (DEC-0046).
 
 Optional integrations stay off or use local stand-ins until configured:
 
-- **Google sign-in (DEC-0043):** set `VITE_FIREBASE_*` in `frontend/.env.local`. On the API side, set
-  `FIREBASE_SERVICE_ACCOUNT_PATH`; in development, `backend/firebase-admin/firebaseConfig.json` is used when present.
-  Never commit either file.
+- **Google sign-in (DEC-0078):** `VITE_FIREBASE_*` in `frontend/.env.local` and `FIREBASE_PROJECT_ID` for the API
+  (in development read from `backend/firebase-admin/firebaseConfig.json`); the button shows switched off without them.
 - **Media (DEC-0037):** `CLOUDINARY_*`; a mock provider is used when these are absent.
 - **Account codes (DEC-0042):** `WHATSAPP_*`, with an email fallback.
 - **ngrok (DEC-0038, DEC-0047):** for local testing only. The API (`CORS_ALLOW_NGROK`) and both Vite servers accept
@@ -114,7 +113,7 @@ named data volume.
 Implemented, but not yet accepted by testers:
 
 - **Identity:** registration, sign-in, password reset, sessions, profile photo, notification preferences. Google
-  sign-in and sign-up through Firebase, with account linking and a second-device check on first sign-up (DEC-0043).
+  sign-in is removed for a rebuild (DEC-0077); linked accounts are kept.
   One-time account codes over WhatsApp or email (DEC-0041, DEC-0042).
 - **Admin portal:** staff sign-in with an optional authenticator app (TOTP), recovery, staff and ambassador accounts,
   store approval, catalogue, audit log and monitoring. It has a Material look with bright, dark and match-device
@@ -150,7 +149,7 @@ backend/
   test/                     node --test API suites
 frontend/
   public/                   PWA icons and static assets
-  src/app/                  Shell, routing, providers (query, auth, vendor, preferences), Google sign-in
+  src/app/                  Shell, routing, providers (query, auth, vendor, preferences)
   src/components/           Shared UI primitives
   src/features/             auth, catalogue, discovery, social, vendor
   src/styles/               Application styles (app.css, glass.css)

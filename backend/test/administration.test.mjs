@@ -239,6 +239,38 @@ dbTest('report queue: hiding content needs a note and resolves the report in one
   assert.ok(reportRow.rows[0].resolved_at)
 })
 
+dbTest('report on a product of a store on a paid plan: staff cannot hide it (DEC-0072)', async () => {
+  // Accounts made in the database: this file already uses most of the sign-up allowance.
+  const admin = await insertedStaff('admin')
+  const reporter = await insertedStaff('user')
+  const product = await pool.query(
+    `SELECT p.id, s.vendor_id FROM products p JOIN stores s ON s.id = p.store_id
+      WHERE p.deleted_at IS NULL AND s.deleted_at IS NULL LIMIT 1`,
+  )
+  if (product.rows[0] === undefined) return
+  const { id: productId, vendor_id: vendorId } = product.rows[0]
+  const period = await pool.query(
+    `INSERT INTO vendor_plan_periods (vendor_id, plan_code, billing, starts_at, ends_at, source)
+     VALUES ($1, 'growth', 'monthly', now() - interval '1 second', now() + interval '30 days', 'backfill') RETURNING id`,
+    [vendorId],
+  )
+  try {
+    const report = await pool.query(
+      `INSERT INTO reports (reporter_user_id, target_type, target_id, reason) VALUES ($1, 'product', $2, 'spam') RETURNING id`,
+      [reporter.user.id, productId],
+    )
+    const reportId = report.rows[0].id
+    const hide = await api('PATCH', `/api/v1/admin/reports/${reportId}`, { token: admin.token, body: { status: 'resolved', action: 'hide', note: 'Looks like spam' } })
+    assert.equal(hide.status, 403)
+    assert.equal(hide.body.error.code, 'PAID_STORE_CONTENT')
+    // The report can still be closed without touching the product.
+    const dismissed = await api('PATCH', `/api/v1/admin/reports/${reportId}`, { token: admin.token, body: { status: 'dismissed' } })
+    assert.equal(dismissed.status, 200, JSON.stringify(dismissed.body))
+  } finally {
+    await pool.query('DELETE FROM vendor_plan_periods WHERE id = $1', [period.rows[0].id])
+  }
+})
+
 dbTest('platform settings: super admin only, allow-listed and validated', async () => {
   const admin = await staffToken('admin')
   const superAdmin = await staffToken('super_admin')
@@ -246,21 +278,24 @@ dbTest('platform settings: super admin only, allow-listed and validated', async 
 
   const settings = await api('GET', '/api/v1/admin/settings', { token: superAdmin.token })
   assert.equal(settings.status, 200)
-  const limit = settings.body.items.find((item) => item.key === 'catalogue.free_listing_limit')
+  // Product spaces come from store plans now (DEC-0067), not a setting.
+  assert.equal(settings.body.items.some((item) => item.key === 'catalogue.free_listing_limit'), false)
+  const limit = settings.body.items.find((item) => item.key === 'discovery.sponsored_every')
   assert.equal(typeof limit.value, 'number')
 
   assert.equal((await api('PATCH', '/api/v1/admin/settings/platform.default_currency', { token: superAdmin.token, body: { value: 'USD' } })).status, 404)
-  assert.equal((await api('PATCH', '/api/v1/admin/settings/catalogue.free_listing_limit', { token: superAdmin.token, body: { value: 0 } })).status, 400)
-  assert.equal((await api('PATCH', '/api/v1/admin/settings/catalogue.free_listing_limit', { token: superAdmin.token, body: { value: '30' } })).status, 400)
+  assert.equal((await api('PATCH', '/api/v1/admin/settings/catalogue.free_listing_limit', { token: superAdmin.token, body: { value: 30 } })).status, 404)
+  assert.equal((await api('PATCH', '/api/v1/admin/settings/discovery.sponsored_every', { token: superAdmin.token, body: { value: 0 } })).status, 400)
+  assert.equal((await api('PATCH', '/api/v1/admin/settings/discovery.sponsored_every', { token: superAdmin.token, body: { value: '30' } })).status, 400)
   assert.equal((await api('PATCH', '/api/v1/admin/settings/feature.substores', { token: superAdmin.token, body: { value: 'yes' } })).status, 400)
   assert.equal((await api('PATCH', '/api/v1/admin/settings/analytics.events_anonymize_days', { token: superAdmin.token, body: { value: 3000 } })).status, 400, 'anonymise before deleting')
 
   const original = limit.value
-  const changed = await api('PATCH', '/api/v1/admin/settings/catalogue.free_listing_limit', { token: superAdmin.token, body: { value: original + 5 } })
+  const changed = await api('PATCH', '/api/v1/admin/settings/discovery.sponsored_every', { token: superAdmin.token, body: { value: original + 5 } })
   assert.equal(changed.status, 200)
   const audit = await pool.query(`SELECT metadata FROM audit_log WHERE action = 'config.updated' AND actor_user_id = $1`, [superAdmin.user.id])
-  assert.deepEqual(audit.rows[0].metadata, { key: 'catalogue.free_listing_limit', from: original, to: original + 5 })
-  await api('PATCH', '/api/v1/admin/settings/catalogue.free_listing_limit', { token: superAdmin.token, body: { value: original } })
+  assert.deepEqual(audit.rows[0].metadata, { key: 'discovery.sponsored_every', from: original, to: original + 5 })
+  await api('PATCH', '/api/v1/admin/settings/discovery.sponsored_every', { token: superAdmin.token, body: { value: original } })
 })
 
 dbTest('bulk account delete: role rules, vendor stores go too, email freed, audited (DEC-0054)', async () => {

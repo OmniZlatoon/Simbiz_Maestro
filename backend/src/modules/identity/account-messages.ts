@@ -134,6 +134,8 @@ export function createAccountMessages(deps: AccountMessagesDeps) {
         heading: 'Reset your password',
         paragraphs: [`Hello ${name}, use this code to reset your SiMBBiZ password.`],
         code: { label: 'Your code', value: code },
+        // Opens the reset page at the code step, also in a new tab or after the first one was closed.
+        button: { label: 'Enter the code', url: url(context, PATHS[context.surface].forgot, { step: 'code' }) },
         footnotes: [
           'The code expires in 10 minutes and works once.',
           'Did not ask for it? Ignore this email; your password stays the same. SiMBBiZ staff will never ask for this code.',

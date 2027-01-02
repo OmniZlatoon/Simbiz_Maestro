@@ -51,4 +51,8 @@ export const PERMISSIONS = {
   catalogue: 'admin.catalogue_manage',
   config: 'config.manage',
   staff: 'staff.manage',
+  boosts: 'boosts.manage',
+  billingView: 'billing.view',
+  billingManage: 'billing.manage',
+  legal: 'legal.manage',
 } as const

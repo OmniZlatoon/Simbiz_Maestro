@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg'
+import { loadVendorEntitlement, type EntitlementState } from '../../platform/billing/entitlement.ts'
 import { endActivityOn } from '../../platform/database/end-activity.ts'
 import type { AttributeDefinition } from './attributes.ts'
 import {
@@ -17,10 +18,10 @@ import {
  *   status/eligibility checks for product writes.
  * - `media_assets`: ownership + `approved` status verification for media links
  *   (upload/moderation pipeline is Wave G/T10).
- * - `platform_config`: `platform.default_currency`,
- *   `catalogue.free_listing_limit`, and feature flags.
- * - `vendor_entitlements` + `entitlements`: listing-limit resolution
- *   (DEC-0006 configurable limits; `limits->>'max_products'`).
+ * - `platform_config`: `platform.default_currency` and feature flags.
+ * - Product spaces come from the vendor's store plan (DEC-0067) through
+ *   platform/billing/entitlement.ts (`vendor_plan_periods`, `plans`,
+ *   `vendor_extra_spaces`); `catalogue.free_listing_limit` is superseded.
  * - `audit_log`: append-only history reads/writes (same writer as identity).
  */
 
@@ -32,6 +33,8 @@ export type ProductStatus =
   | 'archived'
   | 'removed'
   | 'suspended'
+  /** Over the plan's product spaces (DEC-0067); set and cleared by billing. */
+  | 'paused'
 
 export type ProductAvailability =
   | 'available'
@@ -48,6 +51,7 @@ export const PRODUCT_STATUSES: readonly ProductStatus[] = [
   'archived',
   'removed',
   'suspended',
+  'paused',
 ]
 
 export const PRODUCT_AVAILABILITIES: readonly ProductAvailability[] = [
@@ -400,7 +404,8 @@ export interface CatalogueRepository {
   notifyStoreFollowers(input: FollowerNotificationInput): Promise<number>
   countVendorProducts(vendorId: string): Promise<number>
   countVendorPublishedProducts(vendorId: string): Promise<number>
-  resolveListingLimit(vendorId: string): Promise<number | null>
+  /** Product spaces from the store plan; lapsed vendors have none (DEC-0067). */
+  resolvePlanAllowance(vendorId: string): Promise<{ state: EntitlementState; allowance: number }>
   getConfigValue(key: string): Promise<unknown>
 
   // Variants
@@ -956,37 +961,9 @@ export function createCatalogueRepository(pool: Pick<Pool, 'query' | 'connect'>)
       return Number(result.rows[0]?.count ?? 0)
     },
 
-    async resolveListingLimit(vendorId) {
-      // Effective limit = max(platform_config 'catalogue.free_listing_limit',
-      // max active entitlement limits.max_products). null = unlimited.
-      const configResult = await pool.query<{ value: unknown }>(
-        `SELECT value FROM platform_config WHERE key = 'catalogue.free_listing_limit'`,
-      )
-      const configValue = configResult.rows[0]?.value
-      const candidates: number[] = []
-      if (typeof configValue === 'number' && Number.isFinite(configValue)) {
-        candidates.push(configValue)
-      } else if (typeof configValue === 'string' && /^\d+$/.test(configValue)) {
-        candidates.push(Number(configValue))
-      }
-
-      const entitlementResult = await pool.query<{ max_products: unknown }>(
-        `SELECT (e.limits ->> 'max_products') AS max_products
-         FROM vendor_entitlements ve
-         JOIN entitlements e ON e.id = ve.entitlement_id
-         WHERE ve.vendor_id = $1
-           AND ve.starts_at <= now()
-           AND (ve.ends_at IS NULL OR ve.ends_at > now())`,
-        [vendorId],
-      )
-      for (const row of entitlementResult.rows) {
-        const raw = row.max_products
-        const parsed = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN
-        if (Number.isFinite(parsed) && parsed >= 0) candidates.push(parsed)
-      }
-
-      if (candidates.length === 0) return null
-      return Math.max(...candidates)
+    async resolvePlanAllowance(vendorId) {
+      const entitlement = await loadVendorEntitlement(pool, vendorId)
+      return { state: entitlement.state, allowance: entitlement.allowance }
     },
 
     async getConfigValue(key) {

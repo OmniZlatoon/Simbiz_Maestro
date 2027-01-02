@@ -132,6 +132,7 @@ export function PostCard({ post, state }: { post: Post; state: Engagement }) {
             <span><strong>{post.store.name ?? 'Store'}</strong><time dateTime={post.created_at}>{timeAgo(post.created_at)}</time></span>
           </span>
         )}
+        {post.sponsored ? <span className="sponsored-tag post-card__tag">Sponsored</span> : null}
         {storeHref ? <Link to={storeHref} className="btn btn--secondary btn--sm">Visit store</Link> : null}
       </header>
 

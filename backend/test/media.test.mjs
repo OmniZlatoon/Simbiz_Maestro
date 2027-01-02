@@ -243,7 +243,7 @@ dbTest('video uploads are limited to 30 seconds and keep their exact length', as
   assert.equal(foreign.body.error.code, 'UPLOAD_NOT_FOUND')
 })
 
-dbTest('confirm registers pending asset; moderation gates public + attach', async () => {
+dbTest('confirm publishes at once; staff take media down afterwards, except for stores on a paid plan', async () => {
   const { tokens } = await registerAndLogin()
   const { storeId } = await onboardVendor(tokens.access_token)
 
@@ -255,8 +255,9 @@ dbTest('confirm registers pending asset; moderation gates public + attach', asyn
   assert.equal(missing.status, 404)
   assert.equal(missing.body.error.code, 'UPLOAD_NOT_FOUND')
 
+  // Uploads are public at once (DEC-0072).
   const { ticket, asset } = await uploadAndConfirm(tokens.access_token, { storeId })
-  assert.equal(asset.status, 'pending')
+  assert.equal(asset.status, 'approved')
   assert.equal(asset.provider, 'mock')
   assert.equal(asset.store_id, storeId)
   assert.equal(asset.rights_attested, true)
@@ -270,69 +271,60 @@ dbTest('confirm registers pending asset; moderation gates public + attach', asyn
   assert.equal(dup.status, 409)
   assert.equal(dup.body.error.code, 'MEDIA_ALREADY_REGISTERED')
 
-  // Pending asset is not public.
-  const pubPending = await api('GET', `/api/v1/media/${asset.id}`)
-  assert.equal(pubPending.status, 404)
+  const pub = await api('GET', `/api/v1/media/${asset.id}`)
+  assert.equal(pub.status, 200)
+  assert.equal(pub.body.media.owner_user_id, undefined)
 
-  // Owner sees it in /mine.
   const mine = await api('GET', '/api/v1/media/mine', { token: tokens.access_token })
   assert.equal(mine.status, 200)
   assert.ok(mine.body.items.some((m) => m.id === asset.id))
 
-  // Unapproved media cannot attach to a product.
+  // It attaches to a product straight away.
   const product = await createProduct(tokens.access_token, storeId)
   assert.equal(product.status, 201, JSON.stringify(product.body))
-  const productId = product.body.id
-  const attachPending = await api('PUT', `/api/v1/vendor/products/${productId}/media`, {
+  const attach = await api('PUT', `/api/v1/vendor/products/${product.body.id}/media`, {
     token: tokens.access_token,
     body: { items: [{ media_id: asset.id, is_primary: true }] },
   })
-  assert.equal(attachPending.status, 400)
-  assert.equal(attachPending.body.error.code, 'MEDIA_NOT_ELIGIBLE')
+  assert.equal(attach.status, 200, JSON.stringify(attach.body))
 
-  // Non-moderator cannot approve (admin endpoints require media.moderate).
+  // Only staff with media.moderate may take media down.
   const adminTok = await adminTokenFor(pool, TEST_JWT_SECRET, asset.owner_user_id)
-  const forbidden = await api('PATCH', `/api/v1/admin/media/${asset.id}`, {
-    token: adminTok,
-    body: { action: 'approve' },
-  })
+  const forbidden = await api('PATCH', `/api/v1/admin/media/${asset.id}`, { token: adminTok, body: { action: 'reject', reason: 'x' } })
   assert.equal(forbidden.status, 403)
-
-  // Grant the admin role; permissions are resolved fresh per request, so the
-  // existing token picks up media.moderate immediately.
   await makeAdmin(asset.owner_user_id)
-  const approve = await api('PATCH', `/api/v1/admin/media/${asset.id}`, {
-    token: adminTok,
-    body: { action: 'approve' },
-  })
-  assert.equal(approve.status, 200, JSON.stringify(approve.body))
-  assert.equal(approve.body.media.status, 'approved')
 
-  const pubApproved = await api('GET', `/api/v1/media/${asset.id}`)
-  assert.equal(pubApproved.status, 200)
-  assert.equal(pubApproved.body.media.id, asset.id)
-  assert.equal(pubApproved.body.media.owner_user_id, undefined)
-
-  const attachApproved = await api('PUT', `/api/v1/vendor/products/${productId}/media`, {
-    token: tokens.access_token,
-    body: { items: [{ media_id: asset.id, is_primary: true }] },
-  })
-  assert.equal(attachApproved.status, 200, JSON.stringify(attachApproved.body))
-
-  // Rejection path requires a reason.
-  const { asset: rejectedAsset } = await uploadAndConfirm(tokens.access_token, {})
-  const noReason = await api('PATCH', `/api/v1/admin/media/${rejectedAsset.id}`, {
-    token: adminTok,
-    body: { action: 'reject' },
-  })
+  // Taking down needs a reason; showing again works.
+  const { asset: second } = await uploadAndConfirm(tokens.access_token, { storeId })
+  const noReason = await api('PATCH', `/api/v1/admin/media/${second.id}`, { token: adminTok, body: { action: 'reject' } })
   assert.equal(noReason.status, 400)
-  const reject = await api('PATCH', `/api/v1/admin/media/${rejectedAsset.id}`, {
-    token: adminTok,
-    body: { action: 'reject', reason: 'Blurry image' },
-  })
+  const reject = await api('PATCH', `/api/v1/admin/media/${second.id}`, { token: adminTok, body: { action: 'reject', reason: 'Blurry image' } })
   assert.equal(reject.status, 200)
   assert.equal(reject.body.media.status, 'rejected')
   assert.equal(reject.body.media.moderation_reason, 'Blurry image')
+  assert.equal((await api('GET', `/api/v1/media/${second.id}`)).status, 404)
+  const again = await api('PATCH', `/api/v1/admin/media/${second.id}`, { token: adminTok, body: { action: 'approve' } })
+  assert.equal(again.status, 200)
+  assert.equal(again.body.media.status, 'approved')
+
+  // On a paid plan the store's media is the owner's: no take-down, single or bulk.
+  const vendor = await pool.query('SELECT vendor_id FROM stores WHERE id = $1', [storeId])
+  // The trial is over, and a paid month runs now.
+  await pool.query(`UPDATE vendor_plan_periods SET starts_at = now() - interval '31 days', ends_at = now() - interval '1 day' WHERE vendor_id = $1 AND billing = 'trial'`, [vendor.rows[0].vendor_id])
+  await pool.query(
+    `INSERT INTO vendor_plan_periods (vendor_id, plan_code, billing, starts_at, ends_at, source)
+     VALUES ($1, 'growth', 'monthly', now() - interval '1 day', now() + interval '29 days', 'backfill')`,
+    [vendor.rows[0].vendor_id],
+  )
+  const paidReject = await api('PATCH', `/api/v1/admin/media/${asset.id}`, { token: adminTok, body: { action: 'reject', reason: 'Not allowed' } })
+  assert.equal(paidReject.status, 403)
+  assert.equal(paidReject.body.error.code, 'PAID_STORE_CONTENT')
+  const bulk = await api('POST', '/api/v1/admin/media/delete', { token: adminTok, body: { ids: [asset.id], reason: 'Not allowed' } })
+  assert.equal(bulk.status, 200, JSON.stringify(bulk.body))
+  assert.deepEqual(bulk.body.deleted, [])
+  assert.equal(bulk.body.skipped[0].id, asset.id)
+  const listed = await api('GET', '/api/v1/admin/media?status=approved&limit=100', { token: adminTok })
+  assert.equal(listed.body.items.find((m) => m.id === asset.id)?.owner_paid_plan, true)
 })
 
 dbTest('store_id must belong to the caller vendor; mine lists own only', async () => {

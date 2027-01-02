@@ -10,12 +10,12 @@ import { createSmsSender, type SmsSender } from '../../platform/messaging/sms.ts
 import { createAccountMessages } from './account-messages.ts'
 import { createEmailVerificationController } from './email-verification.controller.ts'
 import { createEmailVerificationRepository } from './email-verification.repository.ts'
-import { surfaceOf } from './recovery.controller.ts'
-import { createFirebaseGoogleVerifier, createFirebaseGoogleVerifierFromJson, type GoogleTokenVerifier } from '../../platform/firebase/google-verifier.ts'
-import { resolveAuthCodePepper, resolveMfaEncryptionKey } from '../../platform/security/keys.ts'
-import { createAdminAuthController } from './admin-auth.controller.ts'
+import { createGoogleTokenVerifier, type GoogleTokenVerifier } from '../../platform/firebase/google-id-token.ts'
 import { createGoogleAuthController } from './google-auth.controller.ts'
 import { createGoogleRepository } from './google.repository.ts'
+import { surfaceOf } from './recovery.controller.ts'
+import { resolveAuthCodePepper, resolveMfaEncryptionKey } from '../../platform/security/keys.ts'
+import { createAdminAuthController } from './admin-auth.controller.ts'
 import { createIdentityController } from './identity.controller.ts'
 import { createIdentityRepository } from './identity.repository.ts'
 import { createIdentityRouter } from './identity.routes.ts'
@@ -42,7 +42,7 @@ export interface IdentityModuleDeps {
   whatsapp?: CodeWhatsAppSender
   /** True for a live ngrok tunnel of this machine (links in emails). */
   trustsOrigin?: (origin: string) => Promise<boolean>
-  /** Google ID-token verifier; tests pass a fake. Built from config when absent. */
+  /** Tests pass a verifier with local keys; otherwise built from FIREBASE_PROJECT_ID. */
   googleVerifier?: GoogleTokenVerifier
 }
 
@@ -113,20 +113,18 @@ export function createIdentityModule(deps: IdentityModuleDeps) {
   const whatsappRequests = createWhatsAppRequestsController({ repository, requests: createWhatsAppRequestsRepository(deps.pool), codes, pepper, defaultContext: defaultDeliveryContext(deps.config, 'web') })
   const recovery = createRecoveryController({ repository, security, codes, pepper, whatsappRequests, deliveryContext, welcome: verification.welcome })
   const staff = createStaffController({ repository, security, staff: createStaffRepository(deps.pool), codes, email, deliveryContext })
+  const googleVerifier = deps.googleVerifier
+    ?? (deps.config.firebaseProjectId !== undefined ? createGoogleTokenVerifier({ projectId: deps.config.firebaseProjectId }) : undefined)
   const google = createGoogleAuthController({
     repository,
     security,
     google: createGoogleRepository(deps.pool),
-    verifier: deps.googleVerifier ?? (deps.config.firebaseServiceAccountJson !== undefined
-      ? createFirebaseGoogleVerifierFromJson(deps.config.firebaseServiceAccountJson)
-      : deps.config.firebaseServiceAccountPath !== undefined
-        ? createFirebaseGoogleVerifier(deps.config.firebaseServiceAccountPath)
-        : undefined),
+    verifier: googleVerifier,
     pepper,
     issueSession: controller.issueSession,
     welcome: verification.welcome,
   })
-  const router = createIdentityRouter({ controller, adminAuth, recovery, whatsappRequests, staff, google, verification, authz })
+  const router = createIdentityRouter({ controller, adminAuth, recovery, whatsappRequests, staff, verification, google, authz })
   /** For the messaging module's webhook: a message someone sent to the business number (DEC-0052). */
   const whatsappInbound = (message: { providerMessageId: string; from: string }) => whatsappRequests.handleInbound(message)
   return { router, authz, repository, security, codes, whatsappInbound }

@@ -144,7 +144,14 @@ export interface IdentityRepository {
     userAgent?: string | undefined
   }): Promise<void>
   findPasswordResetTokenByHash(tokenHash: string): Promise<PasswordResetTokenRecord | null>
-  markPasswordResetTokenUsed(tokenId: string): Promise<void>
+  /** Claims the reset token once: false when it was already used (two tabs, a replay). */
+  markPasswordResetTokenUsed(tokenId: string): Promise<boolean>
+  /** Ends every other unused reset token of the account, after a reset. */
+  revokePasswordResetTokens(userId: string): Promise<void>
+  /** Sets the password, creating the credential row when the account has none yet. */
+  setPassword(userId: string, passwordHash: string): Promise<void>
+  /** The person proved the address (a code sent there was entered): no more email check at sign-in. */
+  markEmailVerified(userId: string): Promise<void>
   updateProfile(userId: string, fields: {
     displayName?: string
     locale?: Locale
@@ -452,9 +459,33 @@ export function createIdentityRepository(pool: Pick<Pool, 'query' | 'connect'>):
     },
 
     async markPasswordResetTokenUsed(tokenId) {
-      await pool.query(
-        'UPDATE password_reset_tokens SET used_at = now() WHERE id = $1 AND used_at IS NULL',
+      const result = await pool.query(
+        'UPDATE password_reset_tokens SET used_at = now() WHERE id = $1 AND used_at IS NULL AND expires_at > now()',
         [tokenId],
+      )
+      return (result.rowCount ?? 0) > 0
+    },
+
+    async revokePasswordResetTokens(userId) {
+      await pool.query('UPDATE password_reset_tokens SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [userId])
+    },
+
+    async setPassword(userId, passwordHash) {
+      await pool.query(
+        `INSERT INTO auth_credentials (user_id, password_hash) VALUES ($1, $2)
+         ON CONFLICT (user_id) DO UPDATE
+           SET password_hash = EXCLUDED.password_hash, failed_login_attempts = 0, locked_until = NULL, updated_at = now()`,
+        [userId, passwordHash],
+      )
+    },
+
+    async markEmailVerified(userId) {
+      await pool.query(
+        `UPDATE auth_credentials
+            SET email_verified = true, email_verified_at = COALESCE(email_verified_at, now()),
+                email_verification_required = false, updated_at = now()
+          WHERE user_id = $1`,
+        [userId],
       )
     },
 

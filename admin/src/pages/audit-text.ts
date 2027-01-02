@@ -50,6 +50,43 @@ const ACTIONS: Record<string, string> = {
   'social_content.reported': 'Reported a comment or review',
   'media.moderate': 'Reviewed media',
   'media.deleted': 'Deleted media',
+  'boost.granted': 'Granted a boost',
+  'boost.changed': 'Changed a boost',
+  'boost.ended': 'Ended a boost',
+  'billing.checkout_started': 'Started a payment',
+  'billing.checkout_failed': 'A payment could not be started',
+  'billing.plan_paid': 'Paid for a plan',
+  'billing.extra_spaces_paid': 'Paid for extra product spaces',
+  'billing.boost_paid': 'Paid for a boost',
+  'billing.payment_failed': 'A payment failed',
+  'billing.payment_expired': 'A payment expired unpaid',
+  'billing.payment_mismatch': 'A payment was refused: wrong amount or reference',
+  'billing.payment_checked': 'Checked a payment with Fapshi again',
+  'billing.plan_ended': 'A trial or plan ended; the store is hidden',
+  'billing.plan_cancelled': 'The vendor ended their plan; the store is hidden',
+  'billing.plan_changed': 'Changed a store plan',
+  'billing.prices_changed': 'Changed add-on prices',
+  'legal.document_created': 'Wrote a new term or policy',
+  'legal.draft_saved': 'Saved a draft of a term or policy',
+  'legal.draft_discarded': 'Discarded a draft of a term or policy',
+  'legal.published': 'Approved a term or policy; it is now on the web app',
+  'legal.document_changed': 'Changed the address or audience of a term or policy',
+  'legal.document_hidden': 'Took a term or policy off the web app',
+  'legal.document_restored': 'Put a term or policy back on the web app',
+  'legal.document_deleted': 'Deleted a term or policy that was never published',
+}
+
+const PLAN_NAMES: Record<string, string> = { trial: 'free trial', growth: 'Growth', business: 'Business' }
+
+const fcfa = (value: unknown) => (typeof value === 'number' ? `${new Intl.NumberFormat('en-US').format(value)} FCFA` : null)
+
+/** "Growth · monthly", "2 spaces", "store boost · 7 days" from a billing entry's details. */
+function billingDetail(meta: Record<string, unknown>): string | null {
+  if (typeof meta.plan_code === 'string') return `${PLAN_NAMES[meta.plan_code] ?? meta.plan_code}${typeof meta.billing === 'string' && meta.billing !== 'trial' ? ` · ${meta.billing}` : ''}`
+  if (typeof meta.quantity === 'number') return `${meta.quantity} space${meta.quantity === 1 ? '' : 's'}`
+  if (typeof meta.target_type === 'string' && typeof meta.days === 'number') return `${meta.target_type} boost · ${meta.days} days`
+  if (typeof meta.plan === 'string') return PLAN_NAMES[meta.plan] ?? meta.plan
+  return null
 }
 
 export function describeAction(action: string): string {
@@ -61,6 +98,16 @@ export function describeAudit(entry: AuditEntry): string {
   const meta = entry.metadata ?? {}
   if (entry.action === 'config.updated' && typeof meta.key === 'string') return `${base}: ${meta.key}`
   if ((entry.action === 'staff.role_granted' || entry.action === 'staff.role_revoked') && typeof meta.role === 'string') return `${base}: ${meta.role}`
+  if (entry.action.startsWith('billing.')) {
+    const parts = [billingDetail(meta), fcfa(meta.amount)].filter((part): part is string => part !== null)
+    if (entry.action === 'billing.payment_checked' && typeof meta.status_after === 'string') parts.push(`now ${meta.status_after}`)
+    return parts.length > 0 ? `${base}: ${parts.join(', ')}` : base
+  }
+  if (entry.action.startsWith('legal.')) {
+    const parts = [typeof meta.title === 'string' ? `“${meta.title}”` : typeof meta.slug === 'string' ? meta.slug : null, typeof meta.version === 'number' ? `version ${meta.version}` : null]
+      .filter((part): part is string => part !== null)
+    return parts.length > 0 ? `${base}: ${parts.join(', ')}` : base
+  }
   if (entry.action === 'moderation.report_updated' && typeof meta.status === 'string') return `${base}: ${String(meta.status).replace('_', ' ')}${meta.action && meta.action !== 'none' ? `, content ${meta.action === 'hide' ? 'hidden' : 'removed'}` : ''}`
   return base
 }

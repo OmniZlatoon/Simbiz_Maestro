@@ -190,6 +190,7 @@ function Storefront({ store }: { store: PublicStore }) {
             ) : logo}
             <div className="store-hero__titles">
               <h1 id="store-name">{store.name}</h1>
+              {store.sponsored ? <span className="sponsored-tag">Sponsored</span> : null}
               <p className="store-hero__meta">
                 {store.category ? <span>{localizedName(store.category.names, store.category.slug ?? '')}</span> : null}
                 {location ? <span><Icon name="map-pin" size={14} /> {location}</span> : null}

@@ -288,6 +288,23 @@ rate-limited. Unknown account and wrong password return the same
 confirmed yet gets the same `verification_required` answer as register, with a new
 link (DEC-0057). The sign-in is recorded as blocked (`email_unverified`).
 
+#### POST `/api/v1/auth/google` — implemented (DEC-0078)
+Sign in or sign up with Google. The web app signs in with Google through
+Firebase and sends the Firebase ID token once. Public, rate-limited. The token
+is checked against Google's published keys (issuer and audience of the
+Firebase project, expiry), must come from the Google provider with a verified
+email, and the Google sign-in must be under 5 minutes old.
+
+**Request:**
+```json
+{ "id_token": "<Firebase ID token>", "intent": "sign_in", "locale": "en" }
+```
+
+- A linked Google account signs in: **200** `{ status: "signed_in", linked: false, created: false, user, tokens }`.
+- A matching email is linked and signs in: **200** with `linked: true` and `password_removed` (true when the account's email had never been verified: its password was removed and its other sessions ended).
+- No account: `intent: "sign_in"` → **404** `ACCOUNT_NOT_FOUND`; `intent: "sign_up"` → **201** with `created: true` (no password; email verified; welcome email).
+- **409** `GOOGLE_ACCOUNT_CONFLICT` (the account has another Google account), **403** `ACCOUNT_NOT_ACTIVATED` / `ACCOUNT_INACTIVE`, **401** `GOOGLE_TOKEN_INVALID` / `GOOGLE_SIGN_IN_EXPIRED`, **403** `GOOGLE_EMAIL_UNVERIFIED`, **503** `GOOGLE_UNAVAILABLE` (no `FIREBASE_PROJECT_ID`, or Google's keys could not be fetched).
+
 #### POST `/api/v1/auth/refresh` — implemented
 Rotate the refresh token (opaque, SHA-256-hashed at rest, 30-day TTL).
 Replaying a replaced/revoked token is treated as reuse: the whole session
@@ -533,7 +550,7 @@ Returns `{ "vendor", "stores", "totals" }` where `totals` aggregates store count
 
 #### POST `/api/v1/vendor/stores`
 
-Creates a store for the caller's vendor. Without `parent_id` it creates the **main** store (`409 MAIN_STORE_EXISTS` if one already exists). With `parent_id` it creates a **sub-store**, which requires the `feature.substores` platform flag (`403 FEATURE_DISABLED` while disabled — pilot gate TODO-0005). New stores are always `draft`.
+Creates a store for the caller's vendor. Without `parent_id` it creates the **main** store (`409 MAIN_STORE_EXISTS` if one already exists). With `parent_id` it creates a **sub-store**, which requires the `feature.substores` platform flag (`403 FEATURE_DISABLED` while disabled — pilot gate TODO-0005). New stores are always `draft`. A vendor whose trial and plan have ended is refused with `409 PLAN_REQUIRED` (DEC-0073); during the trial the store is free for the days left (the trial is never restarted), and on a paid plan it opens `active` at once (DEC-0072).
 
 
 
@@ -602,27 +619,27 @@ A store is public (`is_public: true`) only when `status='active'` **and** `visib
 
 #### DELETE `/api/v1/vendor/stores/{store_id}`
 
-Permanently removes a store for its owner. Body: `{ "confirm_name": "<exact store name>" }` — missing returns `400 CONFIRMATION_REQUIRED`, a different value `400 CONFIRMATION_MISMATCH` (surrounding spaces ignored, case-sensitive). Blocked with `409 STORE_HAS_CHILDREN` while live sub-stores exist (no silent reparenting). In one transaction the store's products are soft-deleted and the store gets `deleted_at` and `visibility='draft'`; its slug and name are freed, and the one-main-per-vendor constraint frees too. Response: `{ "id", "deleted": true, "products_removed" }`. The web app shows a dialog listing the consequences and asks the owner to type the store name. Two-factor confirmation is planned (Open, DEC-0034).
+Permanently removes a store for its owner. Body: `{ "confirm_name": "<exact store name>" }` — missing returns `400 CONFIRMATION_REQUIRED`, a different value `400 CONFIRMATION_MISMATCH` (surrounding spaces ignored, case-sensitive). Blocked with `409 STORE_HAS_CHILDREN` while live sub-stores exist (no silent reparenting), and for the main store with `409 PLAN_ACTIVE` while the vendor is on a paid plan: the vendor ends the plan first (`POST /vendor/billing/end-plan`, DEC-0073). In one transaction the store's products are soft-deleted and the store gets `deleted_at` and `visibility='draft'`; its slug and name are freed, and the one-main-per-vendor constraint frees too. Response: `{ "id", "deleted": true, "products_removed" }`. The web app shows a dialog listing the consequences and asks the owner to type the store name. Two-factor confirmation is planned (Open, DEC-0034).
 
 
 
-#### GET `/api/v1/admin/stores` (super admin)
+#### GET `/api/v1/admin/stores` (admin, super admin)
 
-Requires `admin.stores_manage` (granted to `super_admin` only, migration 0020). Lists every non-deleted store with its vendor and owner, pending stores first. Query: `status` (`pending|active|suspended|closed`), `visibility` (`draft|published`), `q` (name, slug, business name or owner email), `page` (default 1), `limit` (1–100, default 20). Response: `{ "items": [...], "total", "page", "limit", "total_pages", "has_next" }`; each item is the store projection plus `vendor { id, status, business_name }`, `owner { id, display_name, email }`, `published_product_count` and `child_store_count`.
+Requires `admin.stores_manage` (granted to `super_admin` by migration 0020 and to `admin` by migration 0034, DEC-0072). Each item also carries `plan_state` (`trial|paid|lapsed`, the vendor's plan at that moment). Lists every non-deleted store with its vendor and owner, pending stores first. Query: `status` (`pending|active|suspended|closed`), `visibility` (`draft|published`), `q` (name, slug, business name or owner email), `page` (default 1), `limit` (1–100, default 20). Response: `{ "items": [...], "total", "page", "limit", "total_pages", "has_next" }`; each item is the store projection plus `vendor { id, status, business_name }`, `owner { id, display_name, email }`, `published_product_count` and `child_store_count`.
 
-#### GET `/api/v1/admin/stores/{store_id}` (super admin)
+#### GET `/api/v1/admin/stores/{store_id}` (admin, super admin)
 
 One store in the same shape; `404` when missing or deleted.
 
-#### PATCH `/api/v1/admin/stores/{store_id}` (super admin)
+#### PATCH `/api/v1/admin/stores/{store_id}` (admin, super admin)
 
-Changes a store's `status`. Body: `{ "status": "active|suspended|closed", "reason"?: string (≤ 500), "duration_days"?: 1–365, "suspended_until"?: ISO time }`. Allowed moves: `pending→{active,closed}`, `active→{suspended,closed}`, `suspended→{active,suspended (new end time),closed}`, `closed→active` (`409 INVALID_STATUS_TRANSITION` otherwise, including setting the current status again). Suspending needs exactly one of `duration_days` or a future `suspended_until` within 365 days (`400 VALIDATION_ERROR`); other statuses refuse both. Closing never deletes the store. Each change is audited (`store.status_changed`, `by: 'admin'`) and the owner is notified (`store.approved`, `store.suspended`, `store.closed`). Expired suspensions return to `active` within a minute (background job, also checked on vendor and admin reads), audited as `store.suspension_lifted` with a `store.reactivated` notification.
+Changes a store's `status`. Body: `{ "status": "active|suspended|closed", "reason"?: string (≤ 500), "duration_days"?: 1–365, "suspended_until"?: ISO time, "close_reason"?: "not_operational|owner_deceased|legal_order|fraud|owner_request", "mfa_code"?: 6 digits }`. Ownership rules (DEC-0072): an Admin may approve, suspend and reopen any store; every close, declining a `pending` store included, needs a Super Admin (`403 CLOSE_SUPER_ADMIN_ONLY`, DEC-0073). Closing a store whose vendor is on a paid plan also needs `close_reason` (`400 CLOSE_REASON_REQUIRED`), a `reason` note of at least 10 characters (`400 CLOSE_NOTE_REQUIRED`) and the Super Admin's current authenticator code, usable once (`403 MFA_REQUIRED` when no authenticator is set up or no code is sent, `403 INVALID_CODE`; refusals are audited as `store.close_refused`). The audit entry records `paid_plan`, `close_reason` and `step_up`. Allowed moves: `pending→{active,closed}`, `active→{suspended,closed}`, `suspended→{active,suspended (new end time),closed}`, `closed→active` (`409 INVALID_STATUS_TRANSITION` otherwise, including setting the current status again). Suspending needs exactly one of `duration_days` or a future `suspended_until` within 365 days (`400 VALIDATION_ERROR`); other statuses refuse both. Closing never deletes the store. Each change is audited (`store.status_changed`, `by: 'admin'`) and the owner is notified (`store.approved`, `store.suspended`, `store.closed`). Expired suspensions return to `active` within a minute (background job, also checked on vendor and admin reads), audited as `store.suspension_lifted` with a `store.reactivated` notification.
 
 
 
 #### POST `/api/v1/admin/stores/delete` (super admin)
 
-Deletes several stores at once (DEC-0054). Body: `{ "ids": [uuid, …] (1–100), "reason": string (5–500) }`. Or, to delete every item the list shows on all pages (DEC-0060): `{ "all": true, "filters": { status, visibility, q }, "expected": number, "reason": string }`. `expected` is the count the screen showed; the server finds the items with the list's own query and applies the same checks. `409 SELECTION_CHANGED` (nothing deleted) when more items match than `expected`; `400 TOO_MANY` above 5,000; `400 VALIDATION_ERROR` for `ids` and `all` together or a bad filter value. Soft delete (DEC-0014), like an owner deleting their own store: each store and its products leave every public surface. A store with live sub-stores is skipped unless its sub-stores are in the same request; they are removed first. Answer `200 { deleted: [id], skipped: [{ id, reason }], products_removed }`. Each deletion is audited (`store.deleted`, `by: 'admin'`, with the reason), and the owner gets a `store.deleted` notification with the reason. `400 VALIDATION_ERROR` for a bad list or reason. Rate limited to 30 a minute.
+Deletes several stores at once (DEC-0054). Super Admin only (`403 DELETE_SUPER_ADMIN_ONLY`, DEC-0072); stores whose vendor is on a paid plan are skipped. Body: `{ "ids": [uuid, …] (1–100), "reason": string (5–500) }`. Or, to delete every item the list shows on all pages (DEC-0060): `{ "all": true, "filters": { status, visibility, q }, "expected": number, "reason": string }`. `expected` is the count the screen showed; the server finds the items with the list's own query and applies the same checks. `409 SELECTION_CHANGED` (nothing deleted) when more items match than `expected`; `400 TOO_MANY` above 5,000; `400 VALIDATION_ERROR` for `ids` and `all` together or a bad filter value. Soft delete (DEC-0014), like an owner deleting their own store: each store and its products leave every public surface. A store with live sub-stores is skipped unless its sub-stores are in the same request; they are removed first. Answer `200 { deleted: [id], skipped: [{ id, reason }], products_removed }`. Each deletion is audited (`store.deleted`, `by: 'admin'`, with the reason), and the owner gets a `store.deleted` notification with the reason. `400 VALIDATION_ERROR` for a bad list or reason. Rate limited to 30 a minute.
 
 #### GET `/api/v1/stores/{slug}` (public, anonymous)
 
@@ -811,6 +828,8 @@ Get dynamic attribute schema for category (for product creation forms).
 
 #### GET `/api/v1/products` (implemented, anonymous)
 Public product browse. Only `published` products of `active` stores + `active` vendors in active physical-goods (non-services) categories.
+
+**Lookup by ids (DEC-0074):** `ids=<uuid>,<uuid>,…` (1–50) returns the products among them that are public now, in the order asked, with `sponsored: false`; every other parameter is ignored and the call is not counted as a view or a search. `400 VALIDATION_ERROR` for an empty list, more than 50 ids or a value that is not a UUID. The web app uses it for the recently viewed list kept on the device.
 
 **Query params:** `category` (slug), `include_subcategories=true`, `store` (slug), `min_price`/`max_price` (minor units), `currency` (ISO 4217; default `platform.default_currency` = XAF), `availability` (`available|out_of_stock|temporarily_unavailable|discontinued|made_to_order`), `q` (≤200 chars; FTS+trigram, relevance-then-recency ordering), `sort` (`newest` default | `price_asc` | `price_desc` | `popular_placeholder`), `attr[<key>]=<value>` (repeatable attribute-equality filters — keys must be `is_filterable` definitions, scoped to the category's effective schema when `category` is given; values validated for enum/boolean/numeric types; max 10 keys, 20 values/key), `page`, `limit` (max 50).
 
@@ -1225,17 +1244,18 @@ Reject generated content.
 > clients). The draft S3/presigned shapes below are retained as design intent.
 > Implemented contract: `POST /media/upload-url` (auth, `rights_confirmed:true`
 > required, images only, `bytes` ≤ `MEDIA_MAX_UPLOAD_BYTES`), client uploads
-> directly to Cloudinary, `POST /media/confirm` registers a `pending`
-> `media_assets` row, `GET /media/mine`, `GET /media/:id` (approved only,
+> directly to Cloudinary, `POST /media/confirm` registers an `approved`
+> (public at once, DEC-0072) `media_assets` row, `GET /media/mine`, `GET /media/:id` (approved only,
 > public), `DELETE /media/:id` (owner soft-delete), and the moderation queue
 > `GET /admin/media` + `PATCH /admin/media/:id` guarded by `media.moderate`.
 > `GET /admin/media` takes `status`, `limit` and `offset` and answers `{ items, total }`
-> (DEC-0055). `POST /admin/media/delete` (`media.moderate`) takes `{ ids (1–100),
+> (DEC-0055); each item carries `owner_paid_plan`. Staff take a file down with `reject` (reason required) and show it again with
+> `approve`; files of a store on a paid plan cannot be taken down (`403 PAID_STORE_CONTENT`, DEC-0072). `POST /admin/media/delete` (`media.moderate`) takes `{ ids (1–100),
 > reason (5–500) }`, soft-deletes each file like an owner deletion, removes it from
 > Cloudinary on a best-effort basis after answering (4 at a time), and answers `{ deleted, skipped: [{ id, reason }] }`;
 > it also takes `{ all: true, filters: { status }, expected, reason }` to delete every file
 > in a status tab across all pages (DEC-0060; same 409 and 5,000 rules as the user delete);
-> audited as `media.deleted` with `by: 'admin'` and the reason; 30 a minute.
+> audited as `media.deleted` with `by: 'admin'` and the reason; files of a store on a paid plan are skipped; 30 a minute.
 > When `CLOUDINARY_*` credentials are absent a labelled non-production **mock
 > provider** is used (`provider='mock'`, fabricated metadata, no binaries).
 > See `docs/03-interfaces/media-content.md` §11 and
@@ -1333,14 +1353,14 @@ Get certificate details (verifiable).
 > remain planned.
 
 #### GET `/api/v1/notifications` — implemented
-List own notifications (paginated, newest first). Auth required.
+List own in-app notifications, newest first. Auth required. Query: `page` (default 1), `limit` (1–100; the web app uses 10), `filter` — `unread`, `stores`, `activity` or `account` (any other value → `400`; omitted means all). Tabs follow the groups in DEC-0075. Notifications stored for email only (`in_app` false) never appear. When the notification's product or store is gone, `link` is `null` and `link_gone` is `true` (DEC-0074).
 
 **Response `200`:**
 ```json
 {
-  "items": [{ "id": "uuid", "type": "store.followed", "title": {"en":"...","fr":"..."}, "body": {}, "link": "/stores/slug", "read_at": null, "created_at": "..." }],
+  "items": [{ "id": "uuid", "type": "store.followed", "title": {"en":"...","fr":"..."}, "body": {}, "link": "/stores/slug", "link_gone": false, "read_at": null, "created_at": "..." }],
   "unread_count": 3,
-  "pagination": { "page": 1, "limit": 20, "total": 12, "has_next": false }
+  "pagination": { "page": 1, "limit": 10, "total": 12, "total_pages": 2, "has_next": true }
 }
 ```
 
@@ -1350,17 +1370,45 @@ Mark one own notification read (idempotent). Foreign/missing ids → `404`.
 #### POST `/api/v1/notifications/read-all` — implemented
 Mark all own notifications read. **Response `200`:** `{ "read": true, "updated": 5 }`.
 
+#### POST `/api/v1/notifications/read` — implemented
+Mark chosen notifications read or unread (DEC-0075). Body: `{ "ids": [uuid, …] (1–100), "read"?: boolean (default true) }`. Other people's ids are ignored. **Response `200`:** `{ "read": true, "updated": 3 }`. Bad ids or a non-boolean `read` → `400 VALIDATION_ERROR`.
+
+#### POST `/api/v1/notifications/delete` — implemented
+Delete chosen notifications, or all of them, for good (DEC-0075). Body: `{ "ids": [uuid, …] (1–100) }` or `{ "all": true }` — not both (`400`). Other people's ids are ignored. **Response `200`:** `{ "deleted": 3 }`.
+
 #### GET `/api/v1/users/me/notification-preferences` — implemented
-**Response `200`:** `{ "preferences": { "in_app": true, "disabled_types": [] } }`
+**Response `200`:**
+```json
+{
+  "preferences": { "in_app": true, "email": true, "disabled_types": [], "email_disabled_types": ["store.new_product", "store.new_post", "product.liked", "post.liked", "store.followed"] },
+  "groups": [{ "key": "replies", "label": {"en":"Replies","fr":"..."}, "hint": {"en":"...","fr":"..."}, "types": ["comment.reply_created"], "email_default": true }],
+  "email_available": false
+}
+```
+`groups` lists the kinds this person can receive (store owners also get store activity; staff get stores waiting for review). Until someone saves `email_disabled_types`, it holds the kinds whose email starts off. `email_available` is false while the server does not send notification emails (`NOTIFICATION_EMAILS` off or email delivery disabled).
 
 #### PUT `/api/v1/users/me/notification-preferences` — implemented
-Replace preferences. Body is the preferences object (a `{ "preferences": {...} }` wrapper is also accepted):
+Change preferences. Body is the preferences object (a `{ "preferences": {...} }` wrapper is also accepted). Keys sent replace the stored ones; keys left out are kept:
 ```json
-{ "in_app": true, "disabled_types": ["store.followed"] }
+{ "email": true, "email_disabled_types": ["store.followed"] }
 ```
-Unknown keys, non-boolean `in_app`, or non-array `disabled_types` → `400`.
-`in_app: false` mutes all in-app notifications; `disabled_types` mutes listed
-notification `type` values at production time (enforced by producers).
+Unknown keys, non-boolean `in_app` / `email`, or non-array `disabled_types` / `email_disabled_types` → `400`.
+`in_app: false` / `email: false` turn a channel off for every kind; the two lists turn single `type` values off per channel. A new notification wanted on neither channel is not stored.
+
+#### GET `/api/cron/notification-emails` — implemented
+Sends pending notification emails (DEC-0075), for schedulers such as Vercel Cron. Needs `Authorization: Bearer <CRON_SECRET>`. Does nothing while `NOTIFICATION_EMAILS` is off. Outside Vercel the API runs the same job every minute.
+
+#### GET `/api/v1/users/me/badges` — implemented
+My profile badges (DEC-0076). Auth required; only the caller's own. Role and state badges come first, then achievements (`tier` 1–3 = Bronze, Silver, Gold). `next` lists the next level of each achievement, closest first.
+
+**Response `200`:**
+```json
+{
+  "badges": [{ "key": "role_store_owner", "kind": "role", "tier": null, "label": {"en":"Store owner","fr":"..."}, "hint": {"en":"...","fr":"..."}, "icon": "store-front" },
+             { "key": "reviews", "kind": "achievement", "tier": 2, "label": {"en":"Reviewer","fr":"Critique"}, "hint": {"en":"Wrote 5 reviews","fr":"..."}, "icon": "star" }],
+  "next": [{ "key": "reviews", "label": {"en":"Top reviewer","fr":"..."}, "hint": {"en":"Wrote 25 reviews","fr":"..."}, "icon": "star", "current": 7, "target": 25 }]
+}
+```
 
 #### POST `/api/v1/push/subscribe`
 Subscribe to push notifications (Web Push API). **Planned — not implemented.**
@@ -1495,6 +1543,9 @@ product count, no-result search trend (`daily_discovery_metrics`), moderation
 queue depth. Optional `?days=N` (1–365, default 30). No raw event rows or
 per-user data.
 
+#### GET `/api/v1/admin/billing/analytics` — implemented
+Auth + `billing.view` (Admin, Super Admin; DEC-0070). **Aggregates only**, in FCFA (XAF), days in UTC. Query: `?days=N` (default 30) or `?from=YYYY-MM-DD&to=YYYY-MM-DD` (inclusive, at most 366 days); `400` on a bad range. Returns `range` and `previous_range`; `buckets` and `series` (revenue by plan, extra spaces and boosts; payments successful, failed, expired and open; plans bought by Growth and Business; trials started), with granularity day, week or month; window `totals` and the same totals for the previous period; a `snapshot` of the moment (vendors by plan, trial, paid and hidden counts, extra spaces and boosts running, open and unapplied payments); `breakdowns` (revenue by plan and billing, by payment method, boosts by kind); `recent_activity` (the latest 10 `billing.*` audit entries, display names only); `definitions`. No email or phone number.
+
 ---
 
 ### 4.13 Subscriptions & Monetization (Proposed - ODP-0003)
@@ -1519,6 +1570,28 @@ Create promoted placement campaign.
 
 #### GET `/api/v1/vendor/promotions`
 List promotion campaigns.
+
+---
+
+
+### 4.14 Terms and policies (DEC-0071) — implemented
+
+The web app reads documents without signing in; the admin portal needs `legal.manage` (Admin, Super Admin). Every admin change is audited (`legal.*`, target_type `legal_document`).
+
+- `GET /api/v1/legal` — documents shown on the web app: the approved version of each, plus the store plan terms as `status: "draft"` until a version is approved. No sections in the list.
+- `GET /api/v1/legal/{slug}` — one document: `title`, `summary`, `audience` (everyone, vendors, shoppers), `status` (approved or draft), `version`, `published_at`, `updated_at`, `sections [{ heading, body }]`. Bodies are plain text (paragraphs, "- " lists, `**bold**`, `{{tokens}}` filled by the web app from `GET /plans`). 404 when hidden or never approved.
+- `GET /api/v1/admin/legal` — every document with what the web app shows (`shown`: approved, draft, not_shown, hidden), the approved and draft versions, and whether it can be deleted.
+- `POST /api/v1/admin/legal` — new document (`slug`, `audience`, `title`, `summary`, `sections`, `change_note`), saved as draft version 1. 409 `SLUG_TAKEN`.
+- `GET /api/v1/admin/legal/{id}`, `GET /api/v1/admin/legal/{id}/versions/{n}` — the document with its draft, approved version and history; one version in full.
+- `PATCH /api/v1/admin/legal/{id}` — `slug`, `audience` (the store plan terms keep their slug: 409 `SYSTEM_DOCUMENT`).
+- `PUT /api/v1/admin/legal/{id}/draft`, `DELETE /api/v1/admin/legal/{id}/draft` — save the draft (starts the next version when there is none); discard it (409 `ONLY_VERSION` when it is the only version).
+- `POST /api/v1/admin/legal/{id}/publish` — approve the draft, sending `draft_updated_at` from the draft that was read (409 `DRAFT_CHANGED`, 409 `NO_DRAFT`). The previous approved version is kept as retired.
+- `POST /api/v1/admin/legal/{id}/hide`, `/restore` — take a document off the web app, or back (the store plan terms cannot be hidden).
+- `DELETE /api/v1/admin/legal/{id}` — only a document never approved (204); 409 `WAS_PUBLISHED` otherwise.
+
+`GET /api/v1/plans` and `GET /api/v1/vendor/billing` return `terms_version` (`v<n>`, or `v<n>-draft` before approval) and `terms_approved`; checkout stores `terms_version` on the payment.
+
+`POST /api/v1/vendor/billing/end-plan` (`vendor.manage`, 10 a minute; DEC-0073) ends the vendor's paid plan now. Body `{ "confirm": true }` (`400 CONFIRMATION_REQUIRED` otherwise); `409 NO_PAID_PLAN` when not on a paid plan. The current period is cut short to now and periods booked after it are cancelled; nothing is refunded. Answer `200 { ended: { plan_code, billing, was_ending_at, ended_at, cancelled_periods, products_paused, refund: false }, plan }` with the new plan summary (`state: 'lapsed'`). Audited as `billing.plan_cancelled`; the vendor gets a `billing.plan_ended` notification.
 
 ---
 

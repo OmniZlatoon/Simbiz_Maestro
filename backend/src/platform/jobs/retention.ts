@@ -24,6 +24,7 @@ export interface RetentionWindows {
   eventsRetentionDays: number
   contactClicksDays: number
   notificationsReadDays: number
+  reelViewsDays: number
 }
 
 export interface RetentionResult {
@@ -31,6 +32,7 @@ export interface RetentionResult {
   eventsPurged: number
   contactClicksPurged: number
   notificationsPurged: number
+  reelViewsPurged: number
 }
 
 const DEFAULTS: RetentionWindows = {
@@ -38,6 +40,7 @@ const DEFAULTS: RetentionWindows = {
   eventsRetentionDays: 730,
   contactClicksDays: 730,
   notificationsReadDays: 180,
+  reelViewsDays: 90,
 }
 
 const CONFIG_KEYS: Record<keyof RetentionWindows, string> = {
@@ -45,6 +48,7 @@ const CONFIG_KEYS: Record<keyof RetentionWindows, string> = {
   eventsRetentionDays: 'analytics.events_retention_days',
   contactClicksDays: 'retention.contact_clicks_days',
   notificationsReadDays: 'retention.notifications_read_days',
+  reelViewsDays: 'retention.reel_views_days',
 }
 
 function positiveIntOr(value: unknown, fallback: number): number {
@@ -113,11 +117,20 @@ export async function runRetentionJob(
     [String(windows.notificationsReadDays)],
   )
 
+  // 5. Purge watched-reel history past its window (DEC-0065): it only orders
+  //    the viewer's own reels feed, so old rows have no further use.
+  const reelViewsPurged = await pool.query(
+    `DELETE FROM reel_views
+     WHERE last_viewed_at < now() - ($1 || ' days')::interval`,
+    [String(windows.reelViewsDays)],
+  )
+
   return {
     eventsAnonymized: anonymized.rowCount ?? 0,
     eventsPurged: eventsPurged.rowCount ?? 0,
     contactClicksPurged: clicksPurged.rowCount ?? 0,
     notificationsPurged: notificationsPurged.rowCount ?? 0,
+    reelViewsPurged: reelViewsPurged.rowCount ?? 0,
   }
 }
 

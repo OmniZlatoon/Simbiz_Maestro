@@ -23,6 +23,6 @@ export interface AdministrationModuleDeps {
 export function createAdministrationModule(deps: AdministrationModuleDeps) {
   const authz: AuthzService = createAuthzService(deps.pool, resolveJwtSecret(deps.config))
   const repository = createAdministrationRepository(deps.pool)
-  const controller = createAdministrationController({ repository, authz })
+  const controller = createAdministrationController({ repository, authz, db: deps.pool })
   return { router: createAdministrationRouter({ controller, authz }), repository }
 }

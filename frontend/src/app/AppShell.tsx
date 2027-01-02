@@ -1,6 +1,7 @@
 /**
  * Application shell — one layout that repositions itself per form factor:
- * - mobile (< 768px): sticky top bar + bottom bar with the Create button;
+ * - mobile (< 768px): sticky top bar + bottom bar. Its "+" opens two round
+ *   buttons above it: Reels (the Reels screen) and Add (the create menu);
  * - tablet (768–1199px): icon rail on the left, search in the top bar;
  * - desktop (≥ 1200px): labelled sidebar, wide content column. The menu button
  *   after the logo collapses it to the icon rail; the choice is a device
@@ -199,6 +200,27 @@ function CreateSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
   )
 }
 
+/**
+ * Floating Store button (FR-0258): a short way for a store owner to reach
+ * their own store. Only vendors with a store that is not closed see it, and
+ * only while "Store button" is on in Profile. A public store opens its
+ * storefront; one not yet public opens its page in the Studio.
+ */
+function StoreShortcut({ path }: { path: string }) {
+  const vendor = useVendor()
+  const { prefs } = usePreferences()
+  const store = vendor.activeStore
+  if (!prefs.storeShortcut || !vendor.isVendor || store === null || store.status === 'closed') return null
+  const target = store.is_public ? `/store/${store.slug}` : `/vendor/stores/${store.id}`
+  if (path === target) return null
+  return (
+    <Link to={target} className="store-fab" aria-label={`Your store, ${store.name}`} title={store.name}>
+      <Icon name="store" size={22} />
+      <span className="store-fab__label">Store</span>
+    </Link>
+  )
+}
+
 function useOnlineStatus(): boolean {
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine))
   useEffect(() => {
@@ -217,6 +239,7 @@ function useOnlineStatus(): boolean {
 export function AppShell() {
   const online = useOnlineStatus()
   const location = useLocation()
+  const navigate = useNavigate()
   const { status, user } = useAuth()
   const vendor = useVendor()
   const unread = useUnreadCount()
@@ -237,6 +260,18 @@ export function AppShell() {
   }, [])
 
   const path = location.pathname
+  // Phone "+" fan (Reels and Add). It remembers the page it was opened on,
+  // so moving to another page closes it without an effect.
+  const [fanAt, setFanAt] = useState<string | null>(null)
+  const fanOpen = fanAt === path
+  useEffect(() => {
+    if (!fanOpen) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setFanAt(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [fanOpen])
   const immersive = IMMERSIVE_PREFIXES.some((prefix) => path.startsWith(prefix))
   const studio = path.startsWith(STUDIO_PREFIX) && path !== '/vendor/onboarding'
 
@@ -368,6 +403,8 @@ export function AppShell() {
         </main>
       </div>
 
+      {immersive ? null : <StoreShortcut path={path} />}
+      <div className={`create-fan-scrim${fanOpen ? ' create-fan-scrim--open' : ''}`} aria-hidden="true" onClick={() => setFanAt(null)} />
       <nav className="bottom-bar" aria-label="Main navigation">
         <NavLink to="/" end className={({ isActive }) => `bottom-bar__item${isActive ? ' active' : ''}`}>
           <Icon name="home" size={22} /><span>Home</span>
@@ -375,9 +412,28 @@ export function AppShell() {
         <NavLink to="/explore" className={({ isActive }) => `bottom-bar__item${isActive ? ' active' : ''}`}>
           <Icon name="compass" size={22} /><span>Explore</span>
         </NavLink>
-        <button type="button" className="bottom-bar__create" aria-label="Create" onClick={() => setCreateOpen(true)}>
-          <Icon name="plus" size={26} />
-        </button>
+        <div className="bottom-bar__slot">
+          <div id="create-fan" className={`create-fan${fanOpen ? ' create-fan--open' : ''}`} inert={!fanOpen}>
+            <button type="button" className="create-fan__action create-fan__action--reels" onClick={() => { setFanAt(null); navigate('/reels') }}>
+              <span className="create-fan__disc"><Icon name="play" size={22} /></span>
+              <span className="create-fan__label">Reels</span>
+            </button>
+            <button type="button" className="create-fan__action create-fan__action--add" onClick={() => { setFanAt(null); setCreateOpen(true) }}>
+              <span className="create-fan__disc"><Icon name="plus" size={24} /></span>
+              <span className="create-fan__label">Add</span>
+            </button>
+          </div>
+          <button
+            type="button"
+            className={`bottom-bar__create${fanOpen ? ' bottom-bar__create--open' : ''}`}
+            aria-label={fanOpen ? 'Close' : 'Create'}
+            aria-expanded={fanOpen}
+            aria-controls="create-fan"
+            onClick={() => setFanAt(fanOpen ? null : path)}
+          >
+            <Icon name="plus" size={26} />
+          </button>
+        </div>
         <NavLink to="/updates" className={({ isActive }) => `bottom-bar__item${isActive ? ' active' : ''}`}>
           <Icon name="circle-dashed" size={22} /><span>Updates</span>
         </NavLink>

@@ -64,8 +64,8 @@ export function publicProductListItemView(product: PublicProductRow) {
         },
     rating: ratingPlaceholder(),
     engagement: { like_count: product.like_count, comment_count: product.comment_count },
-    // Sponsored slots are reserved for the advertising wave (Wave N); every
-    // organic item is explicitly flagged so clients can label placements.
+    // Set by the controller: true while the product has a live boost
+    // (FR-BILL-011); labelled "Sponsored" wherever it appears.
     sponsored: false,
     share_url: productSharePath(product.slug),
     published_at: iso(product.published_at),

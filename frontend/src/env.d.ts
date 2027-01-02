@@ -8,7 +8,7 @@ interface ImportMetaEnv {
    */
   readonly VITE_API_ORIGIN?: string
   readonly VITE_APP_VERSION?: string
-  /** Firebase web config for Google sign-in; all unset hides the Google buttons. */
+  /** Firebase web settings for Google sign-in (DEC-0078); the Google button is off without them. */
   readonly VITE_FIREBASE_API_KEY?: string
   readonly VITE_FIREBASE_AUTH_DOMAIN?: string
   readonly VITE_FIREBASE_PROJECT_ID?: string

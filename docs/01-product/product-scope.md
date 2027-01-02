@@ -128,10 +128,12 @@ The following capabilities are **in scope** for the platform. Each maps to funct
 
 ### 2.11 Monetization (Configurable, Value-First)
 
+> **Sync with SRS v0.2 (2027-01-02).** The Monetization Plan is the leading document (DEC-0064). The product owner replaced its free Starter tier with a 30-day free trial followed by paid Growth or Business plans, paid weekly or monthly through Fapshi Mobile Money (DEC-0067); boosts appear in Sponsored slots (DEC-0066). Rows below that disagree are marked **Superseded** and kept for history. Current requirements: SRS §7.10 and FR-0236–FR-0249 in [traceability.md](../00-governance/traceability.md). Prices and limits remain Proposed (DEC-0006, DEC-0067).
+
 | Capability | Description | Requirements |
 |------------|-------------|--------------|
-| **Listing Capacity Limits** | Free allowance + paid tiers for more products | FR-0030, FR-0089 |
-| **Subscription Plans** | Premium storefront customization, vendor tools | FR-0031, FR-0089 |
+| **Listing Capacity Limits** | Free allowance + paid tiers for more products (*now:* 30-day trial, then Growth or Business product spaces, plus extra spaces) | FR-0030, FR-0089, FR-0236, FR-0242 |
+| **Subscription Plans** | Premium storefront customization, vendor tools (*now:* Growth and Business, weekly or monthly, one plan per vendor; they set product spaces and reel limits) | FR-0031, FR-0089, FR-0240, FR-0241 |
 | **Sponsored Placements** | Featured products/stores, clearly labelled | FR-0032, FR-0089 |
 | **Advanced Analytics** | Premium insights and benchmarks | FR-0033, FR-0089 |
 | **AI Generation Credits** | Packages for AI marketing content | FR-0034, FR-0089 |
@@ -258,7 +260,7 @@ The initial pilot (MVP) includes a subset of in-scope capabilities. See [roadmap
 | AI Presenter Videos | Complexity, cost, governance | CON-0030, SRS §18.1 |
 | Creator Campaigns | Requires creator ecosystem | CON-0030, SRS §18.1 |
 | Advanced Training/Certification | Core education first | CON-0030, SRS §18.1 |
-| Advanced Subscription Billing | Value-first; pilot free | CON-0030, SRS §18.1 |
+| Advanced Subscription Billing | Value-first; pilot free (**Superseded** in part by DEC-0067: plan payments through Fapshi are built; invoices, automatic renewal and cash payments are still not built) | CON-0030, SRS §18.1 |
 | Authorized WhatsApp Ingestion | Vendor onboarding, Meta approval | CON-0030, SRS §18.1 |
 | Sophisticated Predictive Analytics | Basic analytics first | CON-0030, SRS §18.1 |
 

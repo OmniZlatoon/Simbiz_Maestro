@@ -332,6 +332,62 @@ dbTest('forgot/reset password flow resets credentials and revokes sessions', asy
   assert.equal(relogin.status, 200)
 })
 
+/** Asks for a reset code by email and reads it from the dev-only email log (EMAIL_DELIVERY=log). */
+async function resetCodeFor(email) {
+  const lines = []
+  const originalLog = console.log
+  console.log = (...args) => { lines.push(args.join(' ')) }
+  let entry
+  try {
+    const forgot = await api('POST', '/api/v1/auth/forgot-password', { body: { identifier: email.toUpperCase() } })
+    assert.equal(forgot.status, 200)
+    for (let waited = 0; waited < 2000 && entry === undefined; waited += 25) {
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      entry = lines
+        .map((line) => { try { return JSON.parse(line) } catch { return null } })
+        .find((item) => item?.event === 'email_dev_only' && item.to === email && /password reset/i.test(item.subject))
+    }
+  } finally {
+    console.log = originalLog
+  }
+  assert.ok(entry, 'expected a reset email')
+  return { code: /\b(\d{8})\b/.exec(entry.text)?.[1], text: entry.text }
+}
+
+dbTest('password reset by email: works without a saved password, proves the email, and each token works once', async () => {
+  const { email, user } = await registerAndLogin()
+  // An account with no password yet and an email that was never confirmed.
+  await pool.query('DELETE FROM auth_credentials WHERE user_id = $1', [user.id])
+  await pool.query('INSERT INTO auth_credentials (user_id, password_hash, email_verification_required) VALUES ($1, NULL, true)', [user.id])
+
+  const first = await resetCodeFor(email)
+  assert.match(first.text, /forgot-password\?step=code/, 'the email links back to the code step')
+  const tokenA = (await api('POST', '/api/v1/auth/reset-password/verify', { body: { identifier: email, code: first.code } })).body.reset_token
+  // Step past the one-minute resend pause.
+  await pool.query("UPDATE one_time_codes SET created_at = created_at - interval '2 minutes' WHERE user_id = $1", [user.id])
+  const second = await resetCodeFor(email)
+  const tokenB = (await api('POST', '/api/v1/auth/reset-password/verify', { body: { identifier: email, code: second.code } })).body.reset_token
+  assert.ok(tokenA && tokenB)
+
+  // Two tabs send the same token at once: exactly one wins.
+  const results = await Promise.all([
+    api('POST', '/api/v1/auth/reset-password', { body: { token: tokenB, password: 'Fr3shPassword!' } }),
+    api('POST', '/api/v1/auth/reset-password', { body: { token: tokenB, password: 'Oth3rPassword!' } }),
+  ])
+  assert.deepEqual(results.map((result) => result.status).sort(), [200, 400])
+  const winner = results[0].status === 200 ? 'Fr3shPassword!' : 'Oth3rPassword!'
+
+  // The older token is ended by the reset.
+  assert.equal((await api('POST', '/api/v1/auth/reset-password', { body: { token: tokenA, password: 'L4testPassword!' } })).body.error.code, 'INVALID_RESET_TOKEN')
+
+  // The code came by email, so sign-in does not stop for an email check.
+  const signedIn = await login(email, winner)
+  assert.equal(signedIn.status, 200, JSON.stringify(signedIn.body))
+  const credential = await pool.query('SELECT email_verified, email_verification_required FROM auth_credentials WHERE user_id = $1', [user.id])
+  assert.equal(credential.rows[0].email_verified, true)
+  assert.equal(credential.rows[0].email_verification_required, false)
+})
+
 dbTest('public profile returns only public fields for active users', async () => {
   const { user } = await registerAndLogin()
   const response = await api('GET', `/api/v1/users/${user.id}/public`)

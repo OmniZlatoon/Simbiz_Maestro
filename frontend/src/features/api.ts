@@ -20,7 +20,11 @@ import type {
   FollowingPage,
   MediaAsset,
   MediaUploadTicket,
+  NotificationFilter,
+  NotificationPreferences,
+  NotificationSettings,
   NotificationsPage,
+  ProfileBadges,
   Page,
   Post,
   PostCommentsPage,
@@ -63,6 +67,39 @@ export function anonymousSessionId(): string {
   return id
 }
 
+/* ---------- Discovery visit (DEC-0065) ---------- */
+
+const FEED_VISIT_KEY = 'simbiz_feed_visit'
+
+export interface FeedVisit {
+  /** Fixes the reels, products and stores order for this visit, so pages never repeat. */
+  seed: string
+  /** When the visit began; reels watched before it go to the back. */
+  since: string
+}
+
+/**
+ * One visit per tab: the same order while scrolling and after a reload, a new
+ * shuffle when the app is opened again.
+ */
+export function feedVisit(): FeedVisit {
+  try {
+    const stored = JSON.parse(window.sessionStorage.getItem(FEED_VISIT_KEY) ?? 'null') as Partial<FeedVisit> | null
+    if (typeof stored?.seed === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(stored.seed) && typeof stored.since === 'string') {
+      return { seed: stored.seed, since: stored.since }
+    }
+  } catch {
+    // Unreadable value: start a new visit below.
+  }
+  const visit = { seed: crypto.randomUUID(), since: new Date().toISOString() }
+  try {
+    window.sessionStorage.setItem(FEED_VISIT_KEY, JSON.stringify(visit))
+  } catch {
+    // Storage unavailable (private mode): the order still holds for this page.
+  }
+  return visit
+}
+
 /* ---------- Catalogue taxonomy ---------- */
 
 export function listCategories(): Promise<{ items: CategoryNode[] }> {
@@ -80,7 +117,9 @@ export function getCategoryAttributes(slug: string): Promise<{ items: AttributeD
 
 /* ---------- Discovery: products ---------- */
 
-export type ProductSort = 'newest' | 'price_asc' | 'price_desc' | 'popular'
+/** `for_you` is the discovery pipeline (DEC-0065): a shuffle fixed per visit,
+ * leaning on what the viewer follows and likes. A text query keeps relevance. */
+export type ProductSort = 'for_you' | 'newest' | 'price_asc' | 'price_desc' | 'popular'
 
 export interface ProductQuery {
   category?: string
@@ -99,7 +138,7 @@ export interface ProductQuery {
 }
 
 /** Serializes a product query; `attributes` become repeated attr[key]=value params. */
-function productQueryString(query: ProductQuery): string {
+function productQueryString(query: ProductQuery & { seed?: string }): string {
   const { attributes, ...rest } = query
   const search = new URLSearchParams(qs({ ...rest }).replace(/^\?/, ''))
   if (attributes !== undefined) {
@@ -112,14 +151,24 @@ function productQueryString(query: ProductQuery): string {
 }
 
 export function listProducts(query: ProductQuery = {}): Promise<Page<ProductListItem>> {
-  return apiGet(`/products${productQueryString(query)}`)
+  const seeded = query.sort === 'for_you' && (query.q ?? '') === '' ? { ...query, seed: feedVisit().seed } : query
+  return apiGet(`/products${productQueryString(seeded)}`)
 }
 
 export function getProduct(slugOrId: string): Promise<ProductDetail> {
   return apiGet(`/products/${encodeURIComponent(slugOrId)}`)
 }
 
-export function listStoreProducts(storeSlug: string, query: Omit<ProductQuery, 'store'> = {}): Promise<Page<ProductListItem>> {
+/**
+ * Which of these products are still public (DEC-0074), for the recently viewed
+ * list kept on this device. Sent without the sign-in token and not counted as
+ * a view, so it is not linked to the account (BR-022). At most 50 ids.
+ */
+export function checkPublicProducts(ids: readonly string[]): Promise<Page<ProductListItem>> {
+  return apiGet(`/products${qs({ ids: ids.slice(0, 50).join(',') })}`, { auth: false })
+}
+
+export function listStoreProducts(storeSlug: string, query: Omit<ProductQuery, 'store' | 'sort'> & { sort?: Exclude<ProductSort, 'for_you'> } = {}): Promise<Page<ProductListItem>> {
   return apiGet(`/stores/${encodeURIComponent(storeSlug)}/products${productQueryString(query)}`)
 }
 
@@ -366,6 +415,11 @@ export function getVendorDashboard(): Promise<VendorDashboard> {
 
 export function listVendorStores(): Promise<{ items: VendorStore[] }> {
   return apiGet('/vendor/stores')
+}
+
+/** A main store (no parent) for a vendor whose store was deleted, or a sub-store. */
+export function createVendorStore(input: VendorStorePatch & { name: string; parent_id?: string }): Promise<VendorStore> {
+  return apiPost('/vendor/stores', input)
 }
 
 export function getVendorStore(storeId: string): Promise<VendorStore> {
@@ -619,8 +673,21 @@ export function listPosts(query: PostQuery = {}): Promise<PostsPage> {
   return apiGet(`/posts${qs({ ...query })}`)
 }
 
-export function listReels(page = 1, limit = 20): Promise<PostsPage> {
-  return apiGet(`/posts/reels${qs({ page, limit })}`)
+/** Reels in discovery-pipeline order for this visit; `start` plays first. */
+export function listReels(page = 1, limit = 20, options: { start?: string | null } = {}): Promise<PostsPage> {
+  const visit = feedVisit()
+  return apiGet(`/posts/reels${qs({
+    page,
+    limit,
+    seed: visit.seed,
+    since: visit.since,
+    ...(options.start ? { start: options.start } : {}),
+  })}`)
+}
+
+/** Tells the pipeline a reel was watched (DEC-0065). Best effort. */
+export function recordReelView(postId: string): Promise<{ post_id: string; recorded: boolean }> {
+  return apiPost(`/posts/${encodeURIComponent(postId)}/view`, {})
 }
 
 export function getPost(id: string): Promise<{ post: Post }> {
@@ -712,8 +779,31 @@ export function listVendorProductAnalytics(days: number): Promise<{ window_days:
 
 /* ---------- Notifications (analytics module) ---------- */
 
-export function listNotifications(page = 1, limit = 30): Promise<NotificationsPage> {
-  return apiGet(`/notifications${qs({ page, limit })}`)
+export function listNotifications(page = 1, limit = 10, filter: NotificationFilter = 'all'): Promise<NotificationsPage> {
+  return apiGet(`/notifications${qs({ page, limit, filter: filter === 'all' ? undefined : filter })}`)
+}
+
+/** Mark chosen notifications read or unread (1–100 ids). */
+export function setNotificationsRead(ids: string[], read: boolean): Promise<{ read: boolean; updated: number }> {
+  return apiPost('/notifications/read', { ids, read })
+}
+
+/** Delete chosen notifications, or every one of them with 'all'. */
+export function deleteNotifications(selection: string[] | 'all'): Promise<{ deleted: number }> {
+  return apiPost('/notifications/delete', selection === 'all' ? { all: true } : { ids: selection })
+}
+
+/** My profile badges and the next ones to earn (DEC-0076). */
+export function getMyBadges(): Promise<ProfileBadges> {
+  return apiGet('/users/me/badges')
+}
+
+export function getNotificationSettings(): Promise<NotificationSettings> {
+  return apiGet('/users/me/notification-preferences')
+}
+
+export function saveNotificationPreferences(preferences: Partial<NotificationPreferences>): Promise<{ preferences: NotificationPreferences }> {
+  return apiPut('/users/me/notification-preferences', { preferences })
 }
 
 export function markNotificationRead(id: string): Promise<{ id: string; read: boolean }> {
@@ -748,8 +838,11 @@ export function listFollowingProducts(page = 1, limit = 12): Promise<Page<Produc
 
 /* ---------- Store directory ---------- */
 
-export function listStores(sort: 'popular' | 'new' = 'popular', page = 1, limit = 12): Promise<Page<StoreListItem>> {
-  return apiGet(`/stores${qs({ sort, page, limit })}`)
+export type StoreSort = 'for_you' | 'popular' | 'new'
+
+export function listStores(sort: StoreSort = 'popular', page = 1, limit = 12): Promise<Page<StoreListItem>> {
+  const seed = sort === 'for_you' ? feedVisit().seed : undefined
+  return apiGet(`/stores${qs({ sort, seed, page, limit })}`)
 }
 
 /* ---------- Viewer engagement state (batch) ---------- */

@@ -3,6 +3,8 @@ import { createAuthzService } from '../../platform/authz/authz.ts'
 import type { AuthzService } from '../../platform/authz/authz.ts'
 import { resolveJwtSecret } from '../../platform/authz/jwt.ts'
 import type { AppConfig } from '../../platform/config/config.ts'
+import { createEventEmitter } from '../../platform/events.ts'
+import { createFeedSignals } from '../../platform/ranking/feed-visit.ts'
 import { createPostsController } from './posts.controller.ts'
 import { createPostsRepository } from './posts.repository.ts'
 import { createPostsRouter } from './posts.routes.ts'
@@ -25,7 +27,12 @@ export function createPostsModule(deps: PostsModuleDeps) {
   const jwtSecret = resolveJwtSecret(deps.config)
   const authz: AuthzService = createAuthzService(deps.pool, jwtSecret)
   const repository = createPostsRepository(deps.pool)
-  const controller = createPostsController({ repository, authz })
+  const controller = createPostsController({
+    repository,
+    authz,
+    signals: createFeedSignals(deps.pool),
+    events: createEventEmitter(deps.pool),
+  })
   const router = createPostsRouter({ controller, authz })
   return { router, authz, repository }
 }

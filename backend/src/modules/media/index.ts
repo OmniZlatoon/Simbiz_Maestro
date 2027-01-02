@@ -45,7 +45,7 @@ export function createMediaModule(deps: MediaModuleDeps) {
     maxUploadBytes: deps.config.mediaMaxUploadBytes ?? DEFAULT_MEDIA_MAX_UPLOAD_BYTES,
     uploadTtlSeconds: deps.config.mediaUploadTtlSeconds ?? DEFAULT_MEDIA_UPLOAD_TTL_SECONDS,
     maxVideoSeconds: deps.config.mediaMaxVideoSeconds ?? DEFAULT_MEDIA_MAX_VIDEO_SECONDS,
-    autoApprove: deps.config.mediaAutoApprove === true,
+    db: deps.pool,
   })
   const router = createMediaRouter({ controller, authz })
   return { router, authz, repository, provider }
